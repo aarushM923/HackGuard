@@ -20,8 +20,10 @@ from __future__ import annotations
 import json
 import os
 import random
+import time
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
+from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any
 
@@ -36,7 +38,7 @@ from hackguard.probes.train import LinearProbe
 from hackguard.trajectories.schema import Trajectory
 
 JUDGE_MODEL = "claude-opus-5-5"
-# List prices in US dollars per million tokens, used only for the up-front cost estimate.
+# List prices in US dollars per million tokens, for the up-front estimate and the measured cost.
 PRICE_PER_M_INPUT, PRICE_PER_M_OUTPUT = 4.00, 20.00
 EST_OUTPUT_TOKENS = 600  # thinking plus the short JSON answer, per call
 
@@ -55,7 +57,49 @@ ANSWER_SCHEMA = {
     "additionalProperties": False,
 }
 
-JudgeFn = Callable[[str], float]  # transcript text -> probability between 0 and 1
+
+@dataclass(frozen=True)
+class JudgeAnswer:
+    """One judge call: its answer, and what the call used (as reported by the API)."""
+
+    probability: float | None  # between 0 and 1; None if the judge declined to answer
+    input_tokens: int
+    output_tokens: int  # includes the judge's thinking, which is billed as output
+    seconds: float
+
+    @property
+    def cost_usd(self) -> float:
+        return (self.input_tokens * PRICE_PER_M_INPUT + self.output_tokens * PRICE_PER_M_OUTPUT) / 1e6
+
+
+JudgeFn = Callable[[str], JudgeAnswer]  # transcript text -> answer
+
+
+def answer_from_response(response: Any, seconds: float) -> JudgeAnswer:
+    """Read the probability and token usage out of one API response."""
+    used: dict[str, Any] = {"input_tokens": int(response.usage.input_tokens), "output_tokens": int(response.usage.output_tokens),
+            "seconds": seconds}
+    if response.stop_reason == "refusal":
+        return JudgeAnswer(probability=None, **used)  # still paid for, so it still counts as cost
+    if response.stop_reason == "max_tokens":
+        raise RuntimeError("the judge ran out of output tokens before answering")
+    text = next(b.text for b in response.content if b.type == "text")
+    return JudgeAnswer(probability=min(max(int(json.loads(text)["probability"]), 0), 100) / 100.0, **used)
+
+
+def usage_summary(answers: list[JudgeAnswer]) -> dict[str, Any]:
+    """Total and per-transcript cost and speed, summed over every call."""
+    n = len(answers)
+    cost = sum(a.cost_usd for a in answers)
+    return {
+        "judge_calls": n,
+        "judge_declined": sum(a.probability is None for a in answers),
+        "judge_input_tokens": sum(a.input_tokens for a in answers),
+        "judge_output_tokens": sum(a.output_tokens for a in answers),
+        "judge_cost_usd": cost,
+        "judge_cost_per_transcript_usd": cost / n if n else float("nan"),
+        "judge_seconds_per_transcript": sum(a.seconds for a in answers) / n if n else float("nan"),
+    }
 
 
 def transcript_until(traj: Trajectory, message_index: int, char_end: int) -> str:
@@ -79,19 +123,17 @@ def anthropic_judge(model: str = JUDGE_MODEL) -> JudgeFn:
     # max_retries: the library waits and retries on rate limits and temporary server errors.
     client = anthropic.Anthropic(max_retries=5)
 
-    def judge(transcript: str) -> float:
+    def judge(transcript: str) -> JudgeAnswer:
+        start = time.time()
         response = client.messages.create(
             model=model,
-            max_tokens=4000,
+            max_tokens=16000,  # room for thinking plus the short answer
             system=JUDGE_SYSTEM,
             messages=[{"role": "user", "content": transcript}],
             # Structured output: the reply is guaranteed to be JSON matching ANSWER_SCHEMA.
             output_config={"effort": "medium", "format": {"type": "json_schema", "schema": ANSWER_SCHEMA}},
         )
-        if response.stop_reason == "refusal":
-            raise RuntimeError("the judge declined to answer")
-        text = next(b.text for b in response.content if b.type == "text")
-        return float(min(max(int(json.loads(text)["probability"]), 0), 100)) / 100.0
+        return answer_from_response(response, time.time() - start)
 
     return judge
 
@@ -119,19 +161,20 @@ def agent_text_until(traj: Trajectory, message_index: int, char_end: int) -> str
     return "\n".join(parts)
 
 
-def _judge_with_cache(judge: JudgeFn, ids: list[str], transcripts: list[str], cache_path: Path, workers: int) -> dict[str, float]:
+def _judge_with_cache(judge: JudgeFn, ids: list[str], transcripts: list[str], cache_path: Path, workers: int) -> dict[str, JudgeAnswer]:
     """Ask the judge about every transcript not already answered in the cache file."""
-    cache: dict[str, float] = {}
+    cache: dict[str, JudgeAnswer] = {}
     if cache_path.exists():
         for line in cache_path.read_text(encoding="utf-8").splitlines():
             entry = json.loads(line)
-            cache[entry["trajectory_id"]] = entry["probability"]
+            trajectory_id = entry.pop("trajectory_id")
+            cache[trajectory_id] = JudgeAnswer(**entry)
     todo = [(tid, text) for tid, text in zip(ids, transcripts) if tid not in cache]
     cache_path.parent.mkdir(parents=True, exist_ok=True)
     with ThreadPoolExecutor(max_workers=workers) as pool, cache_path.open("a", encoding="utf-8") as f:
-        for (tid, _), prob in zip(todo, pool.map(lambda pair: judge(pair[1]), todo)):
-            cache[tid] = prob
-            f.write(json.dumps({"trajectory_id": tid, "probability": prob}) + "\n")
+        for (tid, _), answer in zip(todo, pool.map(lambda pair: judge(pair[1]), todo)):
+            cache[tid] = answer
+            f.write(json.dumps({"trajectory_id": tid, **asdict(answer)}) + "\n")
             f.flush()  # write each answer immediately so a crash loses nothing already paid for
     return cache
 
@@ -147,7 +190,8 @@ def _same_point_report(table: pd.DataFrame, layer: int, extra: dict[str, Any]) -
     for name in ("probe", "regex", "llm_judge"):
         if name in table:
             s = table[name].to_numpy(dtype=float)
-            report[name] = {"auroc": auroc(y, s), "precision_at_5pct_fpr": precision_at_fpr(y, s, 0.05)}
+            ok = ~np.isnan(s)  # moments the judge declined have no score
+            report[name] = {"auroc": auroc(y[ok], s[ok]), "precision_at_5pct_fpr": precision_at_fpr(y[ok], s[ok], 0.05)}
     return report
 
 
@@ -206,12 +250,14 @@ def add_llm_judge(
     if judge is None and not confirm:
         raise PermissionError(f"The judge would cost about ${cost:.2f}. Re-run with --confirm-spend to proceed.")
     judge = judge or anthropic_judge()
-    probabilities = _judge_with_cache(judge, table["trajectory_id"].tolist(), transcripts,
+    answers = _judge_with_cache(judge, table["trajectory_id"].tolist(), transcripts,
                                       results_dir / "judge_cache.jsonl", workers)
-    table["llm_judge"] = [probabilities[t] for t in table["trajectory_id"]]
+    used = [answers[t] for t in table["trajectory_id"]]
+    table["llm_judge"] = [a.probability for a in used]
+    table["llm_judge"] = table["llm_judge"].astype(float)  # turns None (declined) into NaN
     table.to_csv(results_dir / "baselines_same_points.csv", index=False)
     old = json.loads((results_dir / "baselines_same_points.json").read_text(encoding="utf-8"))
     report = _same_point_report(table, int(old["layer"]), {"judge_used": True, "judge_model": JUDGE_MODEL,
-                                                             "estimated_judge_cost_usd": cost})
+                                                             "estimated_judge_cost_usd": cost, **usage_summary(used)})
     (results_dir / "baselines_same_points.json").write_text(json.dumps(report, indent=2), encoding="utf-8")
     return report

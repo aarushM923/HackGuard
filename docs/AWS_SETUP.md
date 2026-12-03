@@ -100,7 +100,7 @@ All tests must pass, including the Docker sandbox test that is skipped on the la
 ## Part 3: pilot, then the full run
 
 ```bash
-bash cloud/remote_run.sh pilot          # 34 problems (102 tasks x 3 prompts), roughly 1 hour
+bash cloud/remote_run.sh pilot          # 34 problems (102 tasks x 4 runs = 408 trajectories)
 tmux attach -t hackguard                # watch it; detach with Ctrl-b then d
 ```
 

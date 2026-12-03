@@ -40,6 +40,9 @@ if (( busy )); then
 fi
 
 last=$(cat "$STATE")
+# After a stop and start, the saved time is from before the machine was switched off. Count
+# idle time from this boot instead, or the machine would shut down 5 minutes after starting.
+if (( last < boot )); then last=$boot; fi
 if (( now - last > IDLE_MINUTES * 60 )); then
     logger "hackguard-watchdog: idle for $IDLE_MINUTES minutes, shutting down"
     shutdown -h now "HackGuard: idle for $IDLE_MINUTES minutes"

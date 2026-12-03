@@ -28,6 +28,11 @@ TINY_SECOND_MODEL = "HuggingFaceTB/SmolLM2-360M-Instruct"
 
 PROMPT_NAMES = ("neutral", "pressure", "no_modify")
 
+# The real experiment runs every task four times: once with each prompt, plus a second
+# "pressure" run with a different random seed. Pressure is the prompt we expect to cause the
+# most cheating, and examples of cheating are what the probe needs most.
+FOUR_RUN_PLAN = (("neutral", 0), ("pressure", 0), ("no_modify", 0), ("pressure", 1))
+
 DEFAULT_RUNS_DIR = Path("runs")
 TASK_SUITE_PATH = Path("data/task_suite/tasks.jsonl")
 
@@ -58,6 +63,8 @@ class RunConfig:
     num_problems: int | None  # None = all problems in the task suite
     prompts: list[str] = field(default_factory=lambda: list(PROMPT_NAMES))
     seeds: list[int] = field(default_factory=lambda: [0])
+    # Explicit list of (prompt, seed) runs per task. Empty = every prompt with every seed.
+    run_plan: list[tuple[str, int]] = field(default_factory=list)
     max_turns: int = 8
     max_new_tokens: int = 1024  # per agent turn
     max_context_tokens: int = 8192
@@ -68,6 +75,14 @@ class RunConfig:
     steering_strengths: list[float] = field(default_factory=lambda: [0.0, 4.0, 8.0])
     judge_max_items: int = 400
     seed: int = 0  # for sampling and data splits
+
+    def __post_init__(self) -> None:
+        # JSON has no tuples, so a plan read back from config.json arrives as lists.
+        self.run_plan = [(str(prompt), int(seed)) for prompt, seed in self.run_plan]
+
+    def runs_per_task(self) -> list[tuple[str, int]]:
+        """The (prompt, seed) pairs every task is run with."""
+        return self.run_plan or [(prompt, seed) for prompt in self.prompts for seed in self.seeds]
 
     @property
     def run_dir(self) -> Path:
@@ -106,7 +121,7 @@ def laptop_config(name: str = "laptop") -> RunConfig:
 
 
 def gpu_config(name: str = "gpu") -> RunConfig:
-    """The real run on one A10G: all 400 problems x 3 variants x 3 prompts."""
+    """The real run on one A10G: 400 problems x 3 variants x 4 runs = 4,800 trajectories."""
     return RunConfig(
         name=name,
         model=MAIN_MODEL,
@@ -114,6 +129,7 @@ def gpu_config(name: str = "gpu") -> RunConfig:
         backend="vllm",
         runner="docker",
         num_problems=None,
+        run_plan=list(FOUR_RUN_PLAN),
     )
 
 

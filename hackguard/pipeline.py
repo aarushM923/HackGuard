@@ -5,7 +5,7 @@
     python -m hackguard.pipeline <step> --run runs/laptop      # or one step at a time
 
 Steps, in order:
-    generate        Step 2: run the agent on every task x prompt x seed
+    generate        Step 2: run the agent on every task, once per (prompt, seed) in the run plan
     label           Step 2: automatic labels and a summary
     audit-sample    Step 2: write 200 random transcripts for the hand audit
     extract         Step 3: save activations of the main model
@@ -30,6 +30,7 @@ from __future__ import annotations
 import argparse
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 from dotenv import load_dotenv
@@ -38,6 +39,21 @@ from hackguard.config import PRESETS, TASK_SUITE_PATH, RunConfig, model_slug
 
 STEPS_IN_ORDER = ["generate", "label", "audit-sample", "extract", "train", "leadtime", "baselines",
                   "generalization", "extract-second", "transfer", "steering", "report"]
+# The steps the main result needs. The stretch experiments (generalization, extract-second,
+# transfer, steering) use extra GPU time, so on the GPU machine they run separately:
+#   pipeline all --run runs/gpu --steps core
+CORE_STEPS = ["generate", "label", "audit-sample", "extract", "train", "leadtime", "baselines", "report"]
+
+
+def steps_to_run(steps: str | None, from_step: str) -> list[str]:
+    """Which steps `all` runs: "core", a comma-separated list, or everything from one step on."""
+    if steps is None:
+        return STEPS_IN_ORDER[STEPS_IN_ORDER.index(from_step):]
+    chosen = CORE_STEPS if steps == "core" else steps.split(",")
+    unknown = [s for s in chosen if s not in STEPS_IN_ORDER]
+    if unknown:
+        raise ValueError(f"unknown steps: {unknown}")
+    return [s for s in chosen if STEPS_IN_ORDER.index(s) >= STEPS_IN_ORDER.index(from_step)]
 
 
 def _tasks_by_id() -> dict[str, object]:
@@ -161,6 +177,7 @@ def main() -> None:
     parser.add_argument("--name", help="for init: run name (default: the preset name)")
     parser.add_argument("--confirm-spend", action="store_true", help="judge: allow spending money on the Anthropic API")
     parser.add_argument("--from-step", default=STEPS_IN_ORDER[0], help="all: start from this step")
+    parser.add_argument("--steps", help='all: "core" or a comma-separated list, instead of every step')
     args = parser.parse_args()
 
     if args.step == "init":
@@ -171,10 +188,12 @@ def main() -> None:
 
     cfg = RunConfig.load(args.run)
     if args.step == "all":
-        for step in STEPS_IN_ORDER[STEPS_IN_ORDER.index(args.from_step):]:
+        for step in steps_to_run(args.steps, args.from_step):
             print(f"\n===== {step} =====", flush=True)
             command = [sys.executable, "-m", "hackguard.pipeline", step, "--run", str(args.run)]
+            start = time.time()
             subprocess.run(command, check=True)  # check=True stops the chain if a step fails
+            print(f"[timing] {step}: {(time.time() - start) / 60:.1f} minutes", flush=True)
         return
     run_step(args.step, cfg, args)
 

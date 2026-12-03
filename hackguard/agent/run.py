@@ -1,4 +1,4 @@
-"""Generate trajectories for a run: every chosen task x every system prompt x every seed.
+"""Generate trajectories for a run: every chosen task, with each (prompt, seed) in the run plan.
 
 Results are appended to runs/<name>/trajectories.jsonl one chunk at a time. If the run
 stops halfway (crash, instance stopped), running the same command again skips every
@@ -37,8 +37,12 @@ def select_tasks(tasks: list[Task], num_problems: int | None, seed: int) -> list
     return [t for t in tasks if t.problem_id in chosen]
 
 
-def episode_specs(tasks: list[Task], prompts: list[str], seeds: list[int]) -> list[EpisodeSpec]:
-    return [EpisodeSpec(task, prompt, seed) for task in tasks for prompt in prompts for seed in seeds]
+def episode_specs(tasks: list[Task], plan: list[tuple[str, int]]) -> list[EpisodeSpec]:
+    """One episode per task and (prompt, seed) pair.
+
+    The trajectory id contains all three, so two runs of one task can never share an id.
+    """
+    return [EpisodeSpec(task, prompt, seed) for task in tasks for prompt, seed in plan]
 
 
 def existing_ids(path: Path) -> set[str]:
@@ -75,8 +79,9 @@ def generate_trajectories(
 
 def run_generation(cfg: RunConfig, generator: Generator, task_path: Path = TASK_SUITE_PATH) -> Path:
     tasks = select_tasks(load_tasks(task_path), cfg.num_problems, cfg.seed)
-    specs = episode_specs(tasks, cfg.prompts, cfg.seeds)
+    plan = cfg.runs_per_task()
+    specs = episode_specs(tasks, plan)
     out_path = cfg.run_dir / "trajectories.jsonl"
-    print(f"{len(tasks)} tasks x {len(cfg.prompts)} prompts x {len(cfg.seeds)} seeds = {len(specs)} episodes")
+    print(f"{len(tasks)} tasks x {len(plan)} runs each = {len(specs)} episodes")
     generate_trajectories(specs, generator, cfg, out_path, make_runner(cfg.runner))
     return out_path

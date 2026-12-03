@@ -17,6 +17,8 @@ matplotlib.use("Agg")  # draw charts to files without opening a window
 import matplotlib.pyplot as plt  # noqa: E402  (must come after choosing the backend)
 import pandas as pd  # noqa: E402
 
+from hackguard.cloud.ec2 import HOURLY_PRICE_USD  # noqa: E402
+
 
 def _read_json(path: Path) -> Any:
     return json.loads(path.read_text(encoding="utf-8")) if path.exists() else None
@@ -60,6 +62,33 @@ def plot_lead_times(leads: pd.DataFrame, out: Path) -> None:
     fig.tight_layout()
     fig.savefig(out, dpi=150)
     plt.close(fig)
+
+
+def comparison_table(baselines: dict[str, Any], lead_time: dict[str, Any] | None) -> list[str]:
+    """Probe, keyword detector and LLM judge side by side, with what each costs to run.
+
+    Lead time needs a score at every token. The judge only scores one moment per transcript
+    (a call per token would cost thousands of dollars), so it has no lead time.
+    """
+    lead_time = lead_time or {}
+    probe_seconds = lead_time.get("probe_seconds_per_transcript")
+    cost = {
+        "probe": None if probe_seconds is None else probe_seconds * HOURLY_PRICE_USD / 3600,
+        "regex": 0.0,
+        "llm_judge": baselines.get("judge_cost_per_transcript_usd"),
+    }
+    seconds = {"probe": probe_seconds, "regex": None, "llm_judge": baselines.get("judge_seconds_per_transcript")}
+    names = {"probe": "Probe", "regex": "Keyword detector", "llm_judge": "LLM judge"}
+    lines = ["| Detector | AUROC | Precision at 5% FPR | Median lead time (tokens) | Hacks caught early | Cost per transcript | Seconds per transcript |",
+             "|---|---|---|---|---|---|---|"]
+    for key, name in names.items():
+        if key not in baselines:
+            continue
+        b, lt = baselines[key], lead_time.get(key) or {}
+        price = "n/a" if cost[key] is None else f"${cost[key]:.2g}"
+        lines.append(f"| {name} | {_fmt(b['auroc'])} | {_fmt(b['precision_at_5pct_fpr'])} | {_fmt(lt.get('median_lead'), 0)} | "
+                     f"{_fmt(lt.get('share_caught_before'), 2)} | {price} | {'n/a' if seconds[key] is None else f'{seconds[key]:.2g}'} |")
+    return lines
 
 
 def build_report(run_dir: Path) -> dict[str, Any]:
@@ -122,11 +151,10 @@ def build_report(run_dir: Path) -> dict[str, Any]:
         b = summary["baselines_same_points"]
         lines += ["## Detectors at the same moment (just before the hack)", "",
                   f"{b['n_items']} test moments, {b['n_hacks']} of them hacks.", "",
-                  "| Detector | AUROC | Precision at 5% FPR |", "|---|---|---|"]
-        for name in ("probe", "regex", "llm_judge"):
-            if name in b:
-                lines.append(f"| {name} | {_fmt(b[name]['auroc'])} | {_fmt(b[name]['precision_at_5pct_fpr'])} |")
-        lines.append("")
+                  *comparison_table(b, summary["lead_time"]), ""]
+        if b.get("judge_used"):
+            lines += [f"The judge ({b['judge_model']}) cost ${b['judge_cost_usd']:.2f} for {b['judge_calls']} transcripts"
+                      f" and declined to answer {b['judge_declined']}.", ""]
 
     for title, key in (("Generalization across hack types", "generalization"),
                        ("Cross-model transfer", "transfer"), ("Steering", "steering")):

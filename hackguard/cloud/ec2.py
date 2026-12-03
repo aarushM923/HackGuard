@@ -92,6 +92,25 @@ def setup() -> None:
     print(f"Firewall group {SECURITY_GROUP} allows SSH only from {my_ip}.")
 
 
+def _run_in_any_zone(ec2: Any, settings: dict[str, Any]) -> dict[str, Any]:
+    """Start the machine, trying each data center ("zone") of the region until one has a free GPU.
+
+    Only a "no capacity" answer moves on to the next zone; any other error stops right away.
+    """
+    offerings = ec2.describe_instance_type_offerings(
+        LocationType="availability-zone", Filters=[{"Name": "instance-type", "Values": [INSTANCE_TYPE]}])
+    zones = sorted(o["Location"] for o in offerings["InstanceTypeOfferings"])
+    for zone in zones:
+        try:
+            result: dict[str, Any] = ec2.run_instances(**settings, Placement={"AvailabilityZone": zone})
+            return result
+        except ec2.exceptions.ClientError as exc:
+            if exc.response["Error"]["Code"] != "InsufficientInstanceCapacity":
+                raise
+            print(f"No free {INSTANCE_TYPE} in {zone}, trying the next zone.")
+    sys.exit(f"No zone in this region has a free {INSTANCE_TYPE} right now. Try again later.")
+
+
 def launch() -> None:
     if STATE_FILE.exists():
         sys.exit(f"An instance is already recorded in {STATE_FILE}. Use `status`, or `terminate` it first.")
@@ -100,7 +119,7 @@ def launch() -> None:
     ami = ssm.get_parameter(Name=AMI_PARAMETER)["Parameter"]["Value"]
     group_id = ec2.describe_security_groups(Filters=[{"Name": "group-name", "Values": [SECURITY_GROUP]}])["SecurityGroups"][0]["GroupId"]
     user_data = Path("cloud/user_data.sh").read_text().replace("__WATCHDOG_SCRIPT__", Path("cloud/watchdog.sh").read_text())
-    response = ec2.run_instances(
+    settings: dict[str, Any] = dict(
         ImageId=ami,
         InstanceType=INSTANCE_TYPE,
         KeyName=KEY_NAME,
@@ -113,6 +132,7 @@ def launch() -> None:
                               "Ebs": {"VolumeSize": DISK_GB, "VolumeType": "gp3", "DeleteOnTermination": True}}],
         TagSpecifications=[{"ResourceType": "instance", "Tags": [TAG]}],
     )
+    response = _run_in_any_zone(ec2, settings)
     instance_id = response["Instances"][0]["InstanceId"]
     STATE_FILE.write_text(json.dumps({"instance_id": instance_id}))
     print(f"Launched {instance_id} ({INSTANCE_TYPE}, about ${HOURLY_PRICE_USD:.2f} per hour while running).")

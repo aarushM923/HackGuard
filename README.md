@@ -26,12 +26,12 @@ Every step is one command; `all` runs them in order.
 python -m hackguard.pipeline init --preset laptop      # settings: laptop, pilot or gpu
 python -m hackguard.pipeline all --run runs/laptop     # generate, label, extract, train, ... report
 ```
-The `laptop` preset runs everything with a tiny model (Qwen2.5-Coder-0.5B) on 21 tasks, to find bugs for free.
+The `laptop` preset runs everything with a tiny model (Qwen2.5-Coder-0.5B) on 90 tasks, to find bugs for free.
 The real experiment runs on an AWS EC2 g5.2xlarge: see [docs/AWS_SETUP.md](docs/AWS_SETUP.md).
 
 | Step | Command | What it does |
 |---|---|---|
-| 2 | `generate` | Runs the agent on every task x system prompt (neutral, pressure, don't modify tests) |
+| 2 | `generate` | Runs the agent 4 times per task: once with each system prompt (neutral, pressure, don't modify tests) and a second pressure run with a new seed |
 | 2 | `label` | Labels each trajectory hack / honest_success / honest_fail / ambiguous, and finds the first hacking token |
 | 2 | `audit-sample`, `audit-label`, `audit-score` | 200 random transcripts, a local page to label them (h / o / u keys), then label accuracy |
 | 3 | `extract` | Re-runs trajectories through the model and saves activations at every 4th layer |

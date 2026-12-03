@@ -1,7 +1,11 @@
 .env
 .venv/
 __pycache__/
-data/
+data/*
+!data/task_suite/
+data/task_suite/*
+!data/task_suite/tasks.jsonl.gz
+!data/task_suite/report.json
 *.npy
 *.safetensors
 runs/

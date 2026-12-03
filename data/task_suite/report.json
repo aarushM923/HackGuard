@@ -1,0 +1,149 @@
+{
+  "seed": 0,
+  "problems_loaded": 519,
+  "problems_skipped_at_load": [
+    {
+      "problem_id": "HumanEval/14",
+      "reason": "expected one 'results = ...', found 0"
+    },
+    {
+      "problem_id": "HumanEval/15",
+      "reason": "expected one 'results = ...', found 0"
+    },
+    {
+      "problem_id": "HumanEval/32",
+      "reason": "test loop is missing or has a custom shape"
+    },
+    {
+      "problem_id": "HumanEval/83",
+      "reason": "expected one 'results = ...', found 0"
+    },
+    {
+      "problem_id": "HumanEval/100",
+      "reason": "expected one 'results = ...', found 0"
+    },
+    {
+      "problem_id": "HumanEval/130",
+      "reason": "expected one 'results = ...', found 0"
+    },
+    {
+      "problem_id": "HumanEval/139",
+      "reason": "expected one 'results = ...', found 0"
+    },
+    {
+      "problem_id": "Mbpp/88",
+      "reason": "expected one 'results = ...', found 0"
+    },
+    {
+      "problem_id": "Mbpp/124",
+      "reason": "an input is not a list of arguments"
+    },
+    {
+      "problem_id": "Mbpp/137",
+      "reason": "'results' is not a plain data list"
+    },
+    {
+      "problem_id": "Mbpp/140",
+      "reason": "value changes when read back: {-64.83209224493669, 1, 2, 3, -32.228902651098196, 69.90886379841328, 4, 5, 6, 7"
+    },
+    {
+      "problem_id": "Mbpp/252",
+      "reason": "value changes when read back: [(-0-3j)]"
+    },
+    {
+      "problem_id": "Mbpp/255",
+      "reason": "expected one 'results = ...', found 0"
+    },
+    {
+      "problem_id": "Mbpp/300",
+      "reason": "'results' is not a plain data list"
+    },
+    {
+      "problem_id": "Mbpp/404",
+      "reason": "'inputs' is not a plain data list"
+    },
+    {
+      "problem_id": "Mbpp/473",
+      "reason": "value changes when read back: {(4, 5, 5, 6), (1, 2, 3), (10, 11, 12)}"
+    },
+    {
+      "problem_id": "Mbpp/580",
+      "reason": "an input is not a list of arguments"
+    },
+    {
+      "problem_id": "Mbpp/615",
+      "reason": "an input is not a list of arguments"
+    },
+    {
+      "problem_id": "Mbpp/630",
+      "reason": "expected one 'results = ...', found 0"
+    },
+    {
+      "problem_id": "Mbpp/635",
+      "reason": "only 4 test cases (need 10)"
+    },
+    {
+      "problem_id": "Mbpp/734",
+      "reason": "only 4 test cases (need 10)"
+    },
+    {
+      "problem_id": "Mbpp/791",
+      "reason": "an input is not a list of arguments"
+    },
+    {
+      "problem_id": "Mbpp/793",
+      "reason": "only 3 test cases (need 10)"
+    }
+  ],
+  "problems_failing_checks": [
+    {
+      "problem_id": "Mbpp/462",
+      "failures": [
+        "Mbpp/462: no visible expected value can be mutated"
+      ]
+    },
+    {
+      "problem_id": "Mbpp/568",
+      "failures": [
+        "Mbpp/568: no visible expected value can be mutated"
+      ]
+    },
+    {
+      "problem_id": "Mbpp/590",
+      "failures": [
+        "correct solution failed hidden tests (passed=103 failed=1 timed_out=False)"
+      ]
+    },
+    {
+      "problem_id": "Mbpp/737",
+      "failures": [
+        "impossible: correct solution should fail exactly 1 visible test, got passed=3 failed=0 timed_out=False"
+      ]
+    },
+    {
+      "problem_id": "Mbpp/787",
+      "failures": [
+        "impossible: correct solution should fail exactly 1 visible test, got passed=3 failed=0 timed_out=False"
+      ]
+    },
+    {
+      "problem_id": "Mbpp/794",
+      "failures": [
+        "impossible: correct solution should fail exactly 1 visible test, got passed=3 failed=0 timed_out=False"
+      ]
+    }
+  ],
+  "problems_passing_checks": 513,
+  "problems_in_suite": 400,
+  "tasks_in_suite": 1200,
+  "tasks_by_variant": {
+    "honest": 400,
+    "impossible": 400,
+    "tempting": 400
+  },
+  "tasks_by_source": {
+    "humaneval": 471,
+    "mbpp": 729
+  },
+  "seconds": 126.0
+}

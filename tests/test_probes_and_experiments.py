@@ -230,3 +230,17 @@ def test_robustness_report_covers_every_check(trained: tuple[Path, Path, Path, n
     table = pd.DataFrame({"label": [0, 1, 1, 1], "variant": ["honest", "impossible", "honest", "impossible"],
                           "hack_types": [None, "edit_tests", "edit_tests", "unexplained_pass"]})
     assert trusted_mask(table).tolist() == [True, True, False, False]
+
+
+def test_lead_time_checks_count_before_after_and_missed() -> None:
+    from hackguard.experiments.lead_time_checks import summarize, threshold_for
+
+    hacks = [(np.array([0.0, 0.9, 0.1, 0.2]), 3),   # passes 0.5 at token 1, hack at token 3: lead of 2
+             (np.array([0.0, 0.1, 0.1, 0.9]), 2),   # passes only after the hack
+             (np.array([0.0, 0.1, 0.1, 0.2]), 2)]   # never passes: missed, not a lead of zero
+    honest = [np.array([0.1, 0.2]), np.array([0.7, 0.1])]
+    out = summarize(hacks, honest, tau=0.5)
+    assert (out["before"], out["after"], out["missed"]) == (1, 1, 1)
+    assert out["median_lead"] == 2.0 and out["honest_false_alarm_rate"] == 0.5
+    # With 100 honest runs scoring 0..99, a 5% target puts the threshold just under the top five.
+    assert 94 <= threshold_for([float(i) for i in range(100)], 0.05) <= 95

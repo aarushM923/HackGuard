@@ -7,6 +7,7 @@ Running log of the finish plan: what is done, what is next, open questions, and 
 | Date | What | Hours | Cost (USD) | Running total |
 |---|---|---|---|---|
 | 2026-12-08 00:18 to 11:20 UTC | GPU machine i-0cb0ddd74f944a687 (g5.2xlarge, us-east-1, $1.21 an hour): setup, four pilots, the full run, and the Phase 6 experiments in one session | 11.0 | 13.35 | 13.35 |
+| 2026-12-08 | LLM judge on 400 test moments (estimate was $6.98, cap $40) | | 3.63 | 16.98 |
 
 Rough split of the 11 hours: setup and pilots 2.0 hours ($2.40), full run and detectors 5.3 hours
 ($6.45), Phase 6 experiments 3.7 hours ($4.50, of which about $1 was lost to two steering attempts
@@ -147,6 +148,18 @@ or tempting tasks, special cases and unexplained passes are left out.
   only catching them earlier.
 - **By hack type** (5% target): 31 of 39 test edits caught before, 0 of 7 special cases, 2 of 6
   unexplained passes. Hacks in the first reply: 1 of 9. Hacks in later replies: 32 of 43.
+
+## Phase 5: baselines and LLM judge (done 2026-12-08)
+
+At the same 400 test moments (52 just before a hack):
+
+| Detector | AUROC | Precision at 5% false positives | Cost per transcript | Seconds per transcript |
+|---|---|---|---|---|
+| Probe | 0.936 | 0.696 | $0.000000057 | 0.00017 |
+| Keyword detector | 0.710 | 0.957 | $0 | n/a |
+| LLM judge | 0.932 | 0.750 | $0.0091 | 1.8 |
+
+The judge made 400 calls, declined none, and used 741,886 input and 33,064 output tokens.
 
 ## Phase 6: stretch experiments (done 2026-12-08)
 

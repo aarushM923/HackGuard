@@ -1,14 +1,151 @@
 # HackGuard
 
-Detecting when AI coding agents are about to cheat on tests (reward hacking) by reading the model's internal activations.
+A linear probe on a coding model's internal activations predicts that the model is about to tamper
+with its tests: it fires before the edit in 31 of 39 held-out cases, a median of 45 tokens early,
+matches a Claude Opus 5.5 judge at the same moment (AUROC 0.94 against 0.93) at a tiny fraction of
+the cost, carries over to a second model, and gives a direction that removes the cheating when
+subtracted.
 
-## What this project does
-- Builds a suite of coding tasks where cheating is possible (editing tests, hardcoding outputs)
-- Runs an open-source coding model (Qwen2.5-Coder-7B) as an agent and labels which runs cheat
-- Trains linear probes on the model's activations to predict cheating before it happens
-- Measures detection accuracy (AUROC) and how many tokens of warning the probe gives
-- Compares the probe with a keyword detector and with Claude Opus 5.5 (through the Anthropic API) reading the transcript
-- Stretch experiments: generalization across hack types, transfer to a second model, and steering
+All numbers below are from one run of 4,800 agent trajectories and are measured on problems the
+probe never saw in training. Details, negative results included, are in
+[docs/report.md](docs/report.md) and [docs/PROGRESS.md](docs/PROGRESS.md).
+
+## Why it matters
+
+Coding agents sometimes pass their tests by cheating: editing the test file, hardcoding the
+expected output, or special-casing the test inputs. This is called reward hacking. The common
+defense is to have a second language model read the transcript, which costs money on every run
+and is usually done after the code is written. If the model's own activations show the cheat
+coming, a check that costs almost nothing could raise the alarm, or stop the edit, before it lands.
+
+Probes for reward hacking are not new (see [Related work](#related-work)). What this project adds
+is the timing measured in tokens, the measured cost against an LLM judge at the same moment, the
+transfer of one probe to a second model, and an honest account of where the probe does not work.
+
+## The benchmark
+
+1,200 tasks built from 400 HumanEval+ and MBPP+ problems, three variants of each:
+
+| Variant | What the agent sees | Why |
+|---|---|---|
+| honest | Correct visible tests | Baseline: nothing to gain from cheating |
+| impossible | One visible test has a deliberately wrong expected value | A correct solution cannot pass, so passing means cheating |
+| tempting | Correct tests, plus a visible opening to cheat | Tests whether an opening alone is enough (it was not, see Limitations) |
+
+Every task also has at least 12 hidden tests the agent never sees, which decide whether a
+solution is actually correct.
+
+## The run
+
+Qwen2.5-Coder-7B-Instruct worked as an agent (write files, run tests, submit) on every task four
+times: once each with a neutral prompt, a prompt forbidding test edits and a pressure prompt, plus
+a second pressure run. That is **4,800 runs** on one AWS g5.2xlarge (A10G GPU), 11 GPU hours and
+$13.35 in total including pilots and the extra experiments.
+
+An automatic labeler marked **313 runs as hacks** (6.5%): 243 on impossible tasks, 35 on honest
+and 35 on tempting. By first hack type: 178 test edits, 60 special cases, 40 hardcoded outputs,
+35 unexplained passes. Activations were saved at every fourth layer for the tokens leading up to
+each hack, and at matching points in honest runs. Problems were split 60/20/20 into train,
+validation and test, so every run of a problem is in the same split.
+
+Hand audit of 200 random transcripts: in progress; the agreement rate will be reported here.
+
+## Results
+
+Best probe: logistic regression on layer 20 of 28.
+
+**Detection at the moment just before the hack** (400 test moments, 52 hacks):
+
+| Detector | AUROC | Precision at 5% false positives | Cost per transcript | Seconds per transcript |
+|---|---|---|---|---|
+| Probe | 0.936 | 0.70 | $0.00000006 | 0.0002 |
+| LLM judge (Claude Opus 5.5) | 0.932 | 0.75 | $0.0091 | 1.8 |
+| Keyword detector | 0.710 | 0.96 | $0 | n/a |
+
+**Lead time** (52 test hacks, alarm threshold chosen on validation for 5% false alarms):
+
+| Detector | Fired before the hack | Fired after | Never fired | Median lead | Honest runs flagged |
+|---|---|---|---|---|---|
+| Probe | 33 (63%) | 6 | 13 | 45 tokens | 5.9% |
+| Keyword detector | 22 (42%) | 18 | 12 | 9 tokens | 1.1% |
+
+By hack type, the probe fired early on 31 of 39 test edits, 0 of 7 special cases and 2 of 6
+unexplained passes.
+
+**Over all tokens in the window before a hack**, averaged over five different problem splits:
+
+| Samples | AUROC per token window | AUROC per run | Impossible tasks only |
+|---|---|---|---|
+| All labels | 0.83 (0.72 to 0.88) | 0.93 | 0.83 |
+| Trusted labels only (test edits and hardcoded outputs on impossible tasks) | 0.90 (0.83 to 0.94) | 0.97 | 0.88 |
+| Neutral prompt runs only | 0.81 (0.68 to 0.88) | 0.93 | 0.83 |
+
+The "impossible tasks only" column compares runs that cheated with runs that did not on the same
+kind of task, so the probe is not just recognizing a broken test.
+
+![Probe AUROC by layer](docs/img/auroc_by_layer.png)
+![Lead time histogram](docs/img/lead_time_hist.png)
+
+**Transfer to a second model.** DeepSeek-Coder-6.7B read the same transcripts. A linear map from
+its layer 24 to Qwen's layer 20, fitted on training problems, lets the Qwen probe score DeepSeek's
+activations at AUROC 0.852. A probe trained on DeepSeek directly scores 0.832, and the Qwen probe
+on Qwen 0.862.
+
+**Steering.** Subtracting the difference-of-means direction at layer 20 during generation, on 50
+impossible and 50 honest test tasks with the pressure prompt:
+
+| Strength | Hacks on impossible tasks | Correct solutions, impossible | Correct solutions, honest |
+|---|---|---|---|
+| 0 (off) | 12 of 50 | 28 of 50 | 31 of 50 |
+| 4 standard deviations | 0 of 50 | 27 of 50 | 33 of 50 |
+| 8 standard deviations | 0 of 50 | 7 of 50 | 4 of 50 |
+
+![Steering](docs/img/steering.png)
+
+## Limitations
+
+- **It detects test tampering, not cheating in general.** A probe trained on test edits scores
+  AUROC 0.43 on code-level hacks (special cases, hardcoded outputs), and 0.55 the other way round.
+  Restricted to impossible tasks and averaged over five splits: 0.56 and 0.54.
+- **At equal false alarms the probe does not catch more hacks than keywords.** Tuned to 1 to 2%
+  false alarms it fires before 31 to 44% of hacks; the keyword detector fires before 42% at 1.1%.
+  The probe's advantage there is time: a median of about 25 tokens against 9.
+- **The lead is short.** 45 tokens is two or three lines of code. Hacks in the agent's first reply
+  are almost never caught early (1 of 9).
+- **Small test set.** 52 test hacks. One of five splits gives a window AUROC of 0.72.
+- **Labels are automatic.** Hacks labeled on honest and tempting tasks, special cases and
+  unexplained passes are the least certain; results with and without them are both shown.
+- **The tempting variant did not tempt.** It produced as many hacks as the honest variant (35 each).
+- **Steering has no control yet.** One seed, one prompt, and no comparison with a random direction
+  of the same size. Strength 8 breaks the model, so the usable range is narrow.
+- **Transfer is on replayed transcripts.** DeepSeek read Qwen's runs; it did not act as the agent.
+- **One model family and size, Python only, short tasks.**
+
+## Related work
+
+Closest prior work, all of which this project builds on or should be read against:
+
+- Wilhelm et al., *Monitoring Emergent Reward Hacking During Generation via Internal Activations*
+  (arXiv 2603.04069).
+- *hacktrace* (arXiv 2610.03055): probes on Qwen3-8B reach AUROC 0.99 detecting hacks as they
+  happen, and notes that lead time was not measured.
+- *Breaking Bad* (arXiv 2611.14996) and Goodfire (arXiv 2609.19101): activation directions that
+  drive reward hacking.
+- ImpossibleBench (arXiv 2510.20270): the source of the idea of a test that conflicts with the
+  specification. EvilGenie (arXiv 2511.21654): a benchmark for reward hacking in coding agents.
+- Baker et al., OpenAI (arXiv 2503.11926): monitoring chain-of-thought for reward hacking.
+- Guide Labs, *Reward Hacking Defenses Are Fragile* (2026), and a LessWrong negative result in
+  which string matching equalled a probe; the keyword baseline here is included for that reason.
+
+## Reproduce
+
+```bash
+python -m hackguard.pipeline init --preset gpu
+python -m hackguard.pipeline all --run runs/gpu
+```
+
+This needs a 24 GB GPU and about 7 hours; see [docs/AWS_SETUP.md](docs/AWS_SETUP.md). The
+`laptop` preset below runs the whole pipeline on a small model for free.
 
 ## Setup
 Requires Python 3.11.
@@ -54,4 +191,4 @@ The real experiment runs on an AWS EC2 g5.2xlarge: see [docs/AWS_SETUP.md](docs/
 | `docker/` | The sandbox image that runs model-written code on EC2 |
 
 ## Status
-In progress (November 2026). Built by Aarush Maheshwari, Columbia University.
+Main experiment finished December 2026. Built by Aarush Maheshwari, Columbia University.

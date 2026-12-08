@@ -75,3 +75,24 @@ def test_steering_hook_shifts_block_output(tiny_model: Any) -> None:
     assert torch.allclose(steered[:, 0], plain[:, 0] - 3.0, atol=1e-5)
     assert torch.allclose(steered[:, 1:], plain[:, 1:], atol=1e-5)
     assert len(model.model.layers[3]._forward_hooks) == before
+
+
+def test_generator_halves_the_batch_when_memory_runs_out(tiny_model: Any, monkeypatch: Any) -> None:
+    from hackguard.agent.generation import HFGenerator
+
+    model, tok, device = tiny_model
+    generator = HFGenerator("unused", max_new_tokens=4, temperature=1.0, batch_size=4, loaded=tiny_model)
+    real_generate = model.generate
+    batch_sizes: list[int] = []
+
+    def fussy_generate(**kwargs: Any) -> Any:
+        # Pretend the GPU can only hold one prompt at a time.
+        batch_sizes.append(kwargs["input_ids"].shape[0])
+        if kwargs["input_ids"].shape[0] > 1:
+            raise torch.OutOfMemoryError("pretend the GPU is full")
+        return real_generate(**kwargs)
+
+    monkeypatch.setattr(model, "generate", fussy_generate)
+    replies = generator.generate(["a", "b", "c", "d"], [0, 1, 2, 3])
+    assert len(replies) == 4  # every prompt still got a reply, in order
+    assert batch_sizes == [4, 2, 1, 1, 2, 1, 1]

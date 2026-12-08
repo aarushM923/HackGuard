@@ -97,10 +97,20 @@ class HFGenerator:
     def generate(self, prompts: list[str], seeds: list[int]) -> list[str]:
         replies: list[str] = []
         for i in range(0, len(prompts), self.batch_size):
-            batch = prompts[i : i + self.batch_size]
-            # transformers samples a whole batch from one random generator, so we seed it
-            # from the batch's first episode; results are reproducible for a fixed batching.
-            torch.manual_seed(seeds[i])
+            replies.extend(self._generate_batch(prompts[i : i + self.batch_size], seeds[i : i + self.batch_size]))
+        return replies
+
+    def _generate_batch(self, batch: list[str], seeds: list[int]) -> list[str]:
+        """Sample one batch. If the GPU runs out of memory, split the batch in half and retry.
+
+        Long conversations padded to the same length can need more memory than the GPU has.
+        Halving keeps the run alive instead of crashing; a single prompt that still does not
+        fit raises the error as before.
+        """
+        # transformers samples a whole batch from one random generator, so we seed it
+        # from the batch's first episode; results are reproducible for a fixed batching.
+        torch.manual_seed(seeds[0])
+        try:
             inputs = self.tokenizer(batch, return_tensors="pt", padding=True, add_special_tokens=False).to(self.device)
             with steering_hook(self.model, self.steering):
                 out = self.model.generate(
@@ -113,11 +123,16 @@ class HFGenerator:
                     tokenizer=self.tokenizer,
                     pad_token_id=self.tokenizer.pad_token_id,
                 )
-            new_tokens = out[:, inputs["input_ids"].shape[1] :]
-            texts = self.tokenizer.batch_decode(new_tokens, skip_special_tokens=True)
-            # In a batch, generation continues until every sequence stops, so trim each one.
-            replies.extend(cut_at_stop(t) for t in texts)
-        return replies
+        except torch.OutOfMemoryError:
+            if len(batch) == 1:
+                raise
+            torch.cuda.empty_cache()  # give back the memory held by the failed attempt
+            half = len(batch) // 2
+            return self._generate_batch(batch[:half], seeds[:half]) + self._generate_batch(batch[half:], seeds[half:])
+        new_tokens = out[:, inputs["input_ids"].shape[1] :]
+        texts = self.tokenizer.batch_decode(new_tokens, skip_special_tokens=True)
+        # In a batch, generation continues until every sequence stops, so trim each one.
+        return [cut_at_stop(t) for t in texts]
 
 
 class VLLMGenerator:

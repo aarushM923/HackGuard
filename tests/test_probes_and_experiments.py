@@ -214,3 +214,19 @@ def test_anthropic_judge_needs_an_api_key(monkeypatch: pytest.MonkeyPatch) -> No
     with pytest.raises(RuntimeError, match="ANTHROPIC_API_KEY"):
         anthropic_judge()
     assert JUDGE_MODEL == "claude-opus-5-5"
+
+
+def test_robustness_report_covers_every_check(trained: tuple[Path, Path, Path, np.ndarray]) -> None:
+    from hackguard.experiments.robustness import run_robustness, trusted_mask
+
+    act_dir, _, results, _ = trained
+    report = run_robustness(act_dir, results, layer=8, seeds=[0, 1])
+    assert report["many_splits"]["splits"] == 2
+    assert report["many_splits"]["auroc"]["mean"] > 0.9  # the planted direction is easy to find on any split
+    assert (results / "robustness.json").exists()
+    for key in ("strict_labels", "neutral_prompt_test_only", "impossible_only_family_transfer", "family_by_variant"):
+        assert key in report
+    # Honest samples are always kept; a hack labeled on an honest task is not trusted.
+    table = pd.DataFrame({"label": [0, 1, 1, 1], "variant": ["honest", "impossible", "honest", "impossible"],
+                          "hack_types": [None, "edit_tests", "edit_tests", "unexplained_pass"]})
+    assert trusted_mask(table).tolist() == [True, True, False, False]

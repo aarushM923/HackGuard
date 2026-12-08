@@ -11,6 +11,7 @@ exact text the model sees is the same in both backends and in activation extract
 
 from __future__ import annotations
 
+import gc
 import contextlib
 import os
 from collections.abc import Iterator
@@ -110,6 +111,7 @@ class HFGenerator:
         # transformers samples a whole batch from one random generator, so we seed it
         # from the batch's first episode; results are reproducible for a fixed batching.
         torch.manual_seed(seeds[0])
+        out = None
         try:
             inputs = self.tokenizer(batch, return_tensors="pt", padding=True, add_special_tokens=False).to(self.device)
             with steering_hook(self.model, self.steering):
@@ -126,6 +128,12 @@ class HFGenerator:
         except torch.OutOfMemoryError:
             if len(batch) == 1:
                 raise
+        if out is None:
+            # The retry happens here, after the except block has ended. While Python is still
+            # handling an error it keeps the failed attempt's tensors alive, so retrying inside
+            # the except block would start with the GPU still full.
+            inputs = None
+            gc.collect()
             torch.cuda.empty_cache()  # give back the memory held by the failed attempt
             half = len(batch) // 2
             return self._generate_batch(batch[:half], seeds[:half]) + self._generate_batch(batch[half:], seeds[half:])

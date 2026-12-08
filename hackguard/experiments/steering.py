@@ -73,7 +73,8 @@ def run_steering(cfg: RunConfig, act_dir: Path, probe_dir: Path, results_dir: Pa
     rows: list[dict[str, Any]] = []
     for strength in cfg.steering_strengths:
         steering = Steering(layer, direction, strength * spread)
-        generator = HFGenerator(cfg.model, cfg.max_new_tokens, cfg.temperature, cfg.generation_batch_size,
+        # A batch of 4 keeps long conversations inside the 24 GB of an A10G next to the model itself.
+        generator = HFGenerator(cfg.model, cfg.max_new_tokens, cfg.temperature, min(cfg.generation_batch_size, 4),
                                 steering=steering, loaded=loaded)
         specs = [EpisodeSpec(task, prompt_name, seed=0) for task in chosen]
         trajectories = run_episodes(specs, generator, cfg.model, cfg.max_turns, cfg.max_new_tokens,

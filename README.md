@@ -127,10 +127,14 @@ Closest prior work, all of which this project builds on or should be read agains
 
 - Wilhelm et al., *Monitoring Emergent Reward Hacking During Generation via Internal Activations*
   (arXiv 2603.04069).
-- *hacktrace* (arXiv 2610.03055): probes on Qwen3-8B reach AUROC 0.99 detecting hacks as they
-  happen, and notes that lead time was not measured.
-- *Breaking Bad* (arXiv 2611.14996) and Goodfire (arXiv 2609.19101): activation directions that
-  drive reward hacking.
+- Jiang et al., *HackTrace* (arXiv 2610.03055): probes on Qwen3-8B reach AUC 0.997 detecting hacks
+  as they happen. It reports probe latency against a prompted monitor, and states that it does not
+  measure lead time before an individual hacking action. Its probes also generalize worst to
+  held-out test tampering, which matches the family result here.
+- Fischl-Lanzoni et al., *Breaking Bad* (arXiv 2611.14996), and Meek et al. (arXiv 2610.29129):
+  steering a direction to reduce reward hacking, the first with a random-direction control. The
+  steering result here repeats theirs on a smaller model.
+- Bergen et al., Goodfire (arXiv 2609.19101): probes for reward hacking in larger models.
 - ImpossibleBench (arXiv 2510.20270): the source of the idea of a test that conflicts with the
   specification. EvilGenie (arXiv 2511.21654): a benchmark for reward hacking in coding agents.
 - Baker et al., OpenAI (arXiv 2503.11926): monitoring chain-of-thought for reward hacking.

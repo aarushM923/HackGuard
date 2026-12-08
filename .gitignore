@@ -12,3 +12,10 @@ runs/
 .hackguard_instance.json
 .mypy_cache/
 .pytest_cache/
+
+# Literature research notes and reports (local only)
+research_notes/
+reports/
+
+# Local working notes, kept on the laptop only
+CLAUDE.md

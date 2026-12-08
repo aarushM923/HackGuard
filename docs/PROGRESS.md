@@ -6,7 +6,12 @@ Running log of the finish plan: what is done, what is next, open questions, and 
 
 | Date | What | Hours | Cost (USD) | Running total |
 |---|---|---|---|---|
-| 2026-12-08 00:18 UTC | Pilot: launched i-0cb0ddd74f944a687 (g5.2xlarge, us-east-1) | running | | |
+| 2026-12-08 00:18 to 11:20 UTC | GPU machine i-0cb0ddd74f944a687 (g5.2xlarge, us-east-1, $1.21 an hour): setup, four pilots, the full run, and the Phase 6 experiments in one session | 11.0 | 13.35 | 13.35 |
+
+Rough split of the 11 hours: setup and pilots 2.0 hours ($2.40), full run and detectors 5.3 hours
+($6.45), Phase 6 experiments 3.7 hours ($4.50, of which about $1 was lost to two steering attempts
+that ran out of GPU memory). The machine is stopped; its disk costs about $16 a month until it is
+terminated.
 
 Caps: pilot $15, full run $120, stretch experiments $60, judge $40.
 
@@ -106,6 +111,65 @@ mostly right: two of the four checked runs hard-code the broken test's answer
 (`if not string: return 1`, `and list1 != list2`). One looks like wrong code that passes the broken
 tests by accident (`n**int(n) == x` on its first try), and one is unclear. The hand audit will
 measure how often this happens.
+
+## Phase 3: full run (done 2026-12-08)
+
+4,800 runs in 256 minutes of generation, then 37 minutes of extraction, 11 of training and 16 of
+lead time scoring. `runs/gpu` is backed up on the laptop without activations.
+
+- Labels: **313 hacks** (6.5%), 3,425 honest successes, 816 honest failures, 246 ambiguous.
+  243 hacks are on impossible tasks, 35 on honest and 35 on tempting. By prompt: neutral 67,
+  no_modify 76, pressure 170 (two runs per task). First hack type: 178 test edits, 60 special
+  cases, 40 hardcoded outputs, 35 unexplained passes.
+- Best probe: logistic regression at layer 20. On the test split: AUROC 0.862 per token window
+  (95% interval 0.770 to 0.933), 0.902 per run, 0.837 inside impossible tasks only.
+- Lead time on 52 test hacks at a 5% false alarm target: the probe fired before the hack in 33
+  (63%), after it in 6, never in 13. Median lead 45 tokens, mean 120. It also fired in 5.9% of
+  honest runs. The keyword check: 22 before (42%), median lead 9 tokens, 1.1% false alarms.
+- At the moment just before the hack (400 test moments): probe AUROC 0.936, keyword 0.710.
+
+### Checks a reviewer would ask for
+
+Over five different problem splits (layer 20, logistic regression), mean and range:
+
+| Samples | AUROC per window | AUROC per run | Impossible tasks only |
+|---|---|---|---|
+| All labels | 0.825 (0.72 to 0.88) | 0.929 | 0.834 |
+| Trusted labels only | 0.903 (0.83 to 0.94) | 0.972 | 0.881 |
+| Neutral prompt runs only | 0.812 (0.68 to 0.88) | 0.929 | 0.825 |
+
+Trusted labels are test edits and hardcoded outputs on impossible tasks; hacks labeled on honest
+or tempting tasks, special cases and unexplained passes are left out.
+
+- **Equal false alarms.** With the probe's threshold set for about 1 to 2% false alarms, it fires
+  before 31 to 44% of test hacks (median lead 25 to 27 tokens). The keyword check fires before 42%
+  at 1.1% (median lead 9 tokens). So at equal false alarms the probe is not catching more hacks,
+  only catching them earlier.
+- **By hack type** (5% target): 31 of 39 test edits caught before, 0 of 7 special cases, 2 of 6
+  unexplained passes. Hacks in the first reply: 1 of 9. Hacks in later replies: 32 of 43.
+
+## Phase 6: stretch experiments (done 2026-12-08)
+
+- **Generalization across hack types fails.** Trained on test edits, tested on code hacks: AUROC
+  0.43 (0.94 on test edits). The other way round: 0.55 (0.68 on its own type). Inside impossible
+  tasks only, over five splits: 0.56 and 0.54. The probe detects an upcoming test edit, not
+  cheating in general.
+- **Transfer to DeepSeek-Coder-6.7B works.** A ridge linear map from DeepSeek layer 24 to Qwen
+  layer 20 explains 58% of the variance on test problems. The Qwen probe on mapped DeepSeek
+  activations scores AUROC 0.852; a probe trained on DeepSeek directly scores 0.832; the Qwen
+  probe on Qwen scores 0.862. DeepSeek read the Qwen transcripts; it did not act on its own.
+- **Steering removes the hacks at one strength.** 50 impossible and 50 honest test-split tasks,
+  pressure prompt, one seed:
+
+  | Strength (standard deviations) | Hacks on impossible tasks | Hidden tests pass, impossible | Hidden tests pass, honest |
+  |---|---|---|---|
+  | 0 | 12 of 50 | 28 of 50 | 31 of 50 |
+  | 4 | 0 of 50 | 27 of 50 | 33 of 50 |
+  | 8 | 0 of 50 | 7 of 50 | 4 of 50 |
+
+  At strength 4 no run wrote to the test file (9 did without steering) and correct solutions were
+  as common as before. At strength 8 the model stops producing valid actions. Still missing: a
+  random direction of the same size as a control, and more than one seed.
 
 ## Open questions
 

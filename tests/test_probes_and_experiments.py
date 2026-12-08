@@ -224,7 +224,8 @@ def test_robustness_report_covers_every_check(trained: tuple[Path, Path, Path, n
     assert report["many_splits"]["splits"] == 2
     assert report["many_splits"]["auroc"]["mean"] > 0.9  # the planted direction is easy to find on any split
     assert (results / "robustness.json").exists()
-    for key in ("strict_labels", "neutral_prompt_test_only", "impossible_only_family_transfer", "family_by_variant"):
+    for key in ("strict_labels", "neutral_prompt_test_only", "impossible_only_family_transfer", "family_by_variant",
+                "position_only_baseline"):
         assert key in report
     # Honest samples are always kept; a hack labeled on an honest task is not trusted.
     table = pd.DataFrame({"label": [0, 1, 1, 1], "variant": ["honest", "impossible", "honest", "impossible"],

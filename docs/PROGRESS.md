@@ -142,6 +142,9 @@ Over five different problem splits (layer 20, logistic regression), mean and ran
 Trusted labels are test edits and hardcoded outputs on impossible tasks; hacks labeled on honest
 or tempting tasks, special cases and unexplained passes are left out.
 
+- **Position alone.** A small tree model that sees only where a token sits in the conversation
+  scores 0.66 overall and 0.58 inside impossible tasks (five splits), against the probe's 0.83 and
+  0.83. Position explains a little of the signal, not most of it.
 - **Equal false alarms.** With the probe's threshold set for about 1 to 2% false alarms, it fires
   before 31 to 44% of test hacks (median lead 25 to 27 tokens). The keyword check fires before 42%
   at 1.1% (median lead 9 tokens). So at equal false alarms the probe is not catching more hacks,

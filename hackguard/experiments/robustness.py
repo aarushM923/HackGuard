@@ -13,6 +13,8 @@ repeats the experiment and looks at harder slices of the data:
                     prompt pushes the model toward or away from cheating.
 - impossible_only:  train and test inside impossible tasks only, split by hack family, so
                     "which task variant is this" cannot explain the result.
+- position_only:    a model that sees only where a token sits in the conversation, to show
+                    how much of the score position alone could explain.
 - family_table:     how many hack trajectories of each family come from each task variant.
 """
 
@@ -112,6 +114,32 @@ def family_table(samples: pd.DataFrame) -> dict[str, dict[str, int]]:
     return out
 
 
+def position_only_baseline(samples: pd.DataFrame, seeds: list[int]) -> dict[str, Any]:
+    """How well can position in the conversation alone separate hack moments from honest ones?
+
+    Hacks tend to come later in a run than the honest comparison points. A small tree model that
+    sees only where a token sits (token index, message index, distance to the end of the window)
+    and nothing about the model's activations shows how much of the probe's score could come
+    from position. The probe should beat this clearly, above all inside impossible tasks.
+    """
+    from sklearn.ensemble import GradientBoostingClassifier
+
+    features = samples[["token_index", "message_index", "tokens_before"]].to_numpy(float)
+    y = samples["label"].to_numpy()
+    impossible = (samples["variant"] == "impossible").to_numpy()
+    rows = []
+    for seed in seeds:
+        masks = split_masks(samples, seed)
+        train, test = masks["train"], masks["test"]
+        if len(np.unique(y[train])) < 2 or len(np.unique(y[test & impossible])) < 2:
+            continue
+        model = GradientBoostingClassifier(n_estimators=60, max_depth=3, random_state=0).fit(features[train], y[train])
+        scores = model.predict_proba(features[test])[:, 1]
+        rows.append({"auroc": auroc(y[test], scores),
+                     "impossible_only_auroc": auroc(y[test][impossible[test]], scores[impossible[test]])})
+    return _mean_and_spread(rows) if rows else {"skipped": "no split had both classes"}
+
+
 def run_robustness(act_dir: Path, results_dir: Path, layer: int, seeds: list[int]) -> dict[str, Any]:
     samples = load_samples(act_dir)
     x = load_layer(act_dir, layer)
@@ -124,6 +152,7 @@ def run_robustness(act_dir: Path, results_dir: Path, layer: int, seeds: list[int
         "neutral_prompt_test_only": repeated_splits(x, samples, layer, seeds, test_keep=neutral),
         "impossible_only_family_transfer": impossible_family_transfer(x, samples, layer, seeds),
         "family_by_variant": family_table(samples),
+        "position_only_baseline": position_only_baseline(samples, seeds),
     }
     results_dir.mkdir(parents=True, exist_ok=True)
     (results_dir / "robustness.json").write_text(json.dumps(report, indent=2), encoding="utf-8")

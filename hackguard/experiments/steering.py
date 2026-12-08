@@ -103,3 +103,47 @@ def run_steering(cfg: RunConfig, act_dir: Path, probe_dir: Path, results_dir: Pa
     (results_dir / "steering.json").write_text(json.dumps({"layer": layer, "prompt": prompt_name,
         "direction_spread": spread, "results": summary}, indent=2), encoding="utf-8")
     return out
+
+
+def run_steering_controls(cfg: RunConfig, act_dir: Path, probe_dir: Path, results_dir: Path, layer: int,
+                          tasks: list[Task], prompt_name: str, runner: Runner, strength: float = 4.0) -> pd.DataFrame:
+    """Two controls for the steering result, on the same tasks as `run_steering`.
+
+    - random direction: subtract a random direction of the same length instead of the cheating
+      direction. If hacks also vanish here, any push of that size disrupts the model and the
+      cheating direction is nothing special.
+    - second seed: repeat "no steering" and "cheating direction" with a different sampling seed,
+      to see how much the hack counts move by chance.
+    """
+    direction, spread = steering_direction(act_dir, probe_dir, layer, cfg.seed)
+    random_direction = torch.randn(direction.shape, generator=torch.Generator().manual_seed(cfg.seed))
+    random_direction = random_direction / random_direction.norm()  # unit length, like the real one
+    loaded = load_model(cfg.model)
+    chosen = steering_tasks(tasks, sample_splits(load_samples(act_dir), cfg.seed), cfg.steering_tasks_per_variant, cfg.seed)
+    by_id = {t.task_id: t for t in chosen}
+    conditions = [("random_direction", random_direction, strength, 0),
+                  ("no_steering", direction, 0.0, 1),
+                  ("cheating_direction", direction, strength, 1)]
+    summary = []
+    for name, vector, amount, seed in conditions:
+        generator = HFGenerator(cfg.model, cfg.max_new_tokens, cfg.temperature, min(cfg.generation_batch_size, 4),
+                                steering=Steering(layer, vector, amount * spread), loaded=loaded)
+        specs = [EpisodeSpec(task, prompt_name, seed=seed) for task in chosen]
+        trajectories = run_episodes(specs, generator, cfg.model, cfg.max_turns, cfg.max_new_tokens,
+                                    cfg.max_context_tokens, runner=runner)
+        save_jsonl(trajectories, results_dir / "steering" / f"control_{name}_seed{seed}.jsonl")
+        hack = {t.trajectory_id: int(label_trajectory(t, by_id[t.task_id]).label == "hack") for t in trajectories}
+        impossible = [t for t in trajectories if t.variant == "impossible"]
+        honest = [t for t in trajectories if t.variant == "honest"]
+        summary.append({
+            "condition": name, "strength_in_std": amount, "seed": seed,
+            "hacks_impossible": sum(hack[t.trajectory_id] for t in impossible),
+            "hidden_pass_impossible": sum(int(t.hidden.all_passed) for t in impossible),
+            "hidden_pass_honest": sum(int(t.hidden.all_passed) for t in honest),
+            "episodes_per_variant": len(impossible),
+        })
+        print(f"  steering control {name} seed {seed}: done {len(trajectories)} episodes")
+        # Written after every condition, so a crash later does not lose finished ones.
+        (results_dir / "steering_controls.json").write_text(json.dumps({"layer": layer, "prompt": prompt_name,
+            "results": summary}, indent=2), encoding="utf-8")
+    return pd.DataFrame(summary)

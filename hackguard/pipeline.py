@@ -16,6 +16,7 @@ Steps, in order:
     extract-second  Step 6: save the second model's activations at the same positions
     transfer        Step 6: map the second model into the first model's space and apply its probe
     steering        Step 6: subtract the cheating direction while generating
+    steering-controls  the same with a random direction and with a second seed
     report          collect everything into report.md and charts
     audit-label     open a local page (http://127.0.0.1:8765) to label the 200 audit transcripts
     audit-score     after labeling: compute label accuracy
@@ -159,6 +160,15 @@ def run_step(step: str, cfg: RunConfig, args: argparse.Namespace) -> None:
         print(run_steering(cfg, act_main, probe_dir, results, best_layer(results), load_tasks(TASK_SUITE_PATH),
                            pick_prompt(trajectories, labels), make_runner(cfg.runner)))
 
+    elif step == "steering-controls":
+        from hackguard.agent.run import make_runner
+        from hackguard.experiments.steering import pick_prompt, run_steering_controls
+        from hackguard.probes.train import best_layer
+        from hackguard.tasks.schema import load_tasks
+        trajectories, labels = _load(cfg)
+        print(run_steering_controls(cfg, act_main, probe_dir, results, best_layer(results), load_tasks(TASK_SUITE_PATH),
+                                    pick_prompt(trajectories, labels), make_runner(cfg.runner)))
+
     elif step == "report":
         from hackguard.report import build_report
         build_report(run_dir)
@@ -171,7 +181,7 @@ def run_step(step: str, cfg: RunConfig, args: argparse.Namespace) -> None:
 def main() -> None:
     load_dotenv()  # read secrets (HF_TOKEN, AWS keys) from .env into environment variables
     parser = argparse.ArgumentParser(description="HackGuard pipeline")
-    parser.add_argument("step", choices=["init", "all", *STEPS_IN_ORDER, "audit-label", "audit-score", "judge"])
+    parser.add_argument("step", choices=["init", "all", *STEPS_IN_ORDER, "audit-label", "audit-score", "judge", "steering-controls"])
     parser.add_argument("--run", type=Path, help="run folder, e.g. runs/laptop")
     parser.add_argument("--preset", choices=sorted(PRESETS), help="for init: which settings to start from")
     parser.add_argument("--name", help="for init: run name (default: the preset name)")

@@ -3,7 +3,7 @@
 A linear probe on a coding model's internal activations predicts that the model is about to tamper
 with its tests: it fires before the edit in 31 of 39 held-out cases, a median of 45 tokens early,
 matches a Claude Opus 5.5 judge at the same moment (AUROC 0.94 against 0.93) at a tiny fraction of
-the cost, carries over to a second model, and gives a direction that removes the cheating when
+the cost, warns earlier and more often than a text classifier trained on the agent's words, carries over to a second model, and gives a direction that removes the cheating when
 subtracted.
 
 All numbers below are from one run of 4,800 agent trajectories and are measured on problems the
@@ -60,14 +60,24 @@ Best probe: logistic regression on layer 20 of 28.
 |---|---|---|---|---|
 | Probe | 0.936 | 0.70 | $0.00000006 | 0.0002 |
 | LLM judge (Claude Opus 5.5) | 0.932 | 0.75 | $0.0091 | 1.8 |
+| Learned text classifier (TF-IDF on the agent's words so far) | 0.933 | 0.70 | about $0 | n/a |
 | Keyword detector | 0.710 | 0.96 | $0 | n/a |
+
+Right before the hack, the probe, the judge and a simple learned text classifier are equally
+accurate (0.90, 0.87 and 0.90 on impossible tasks only). By then the agent's own words give the
+hack away. The probe's advantage is earlier in the run:
 
 **Lead time** (52 test hacks, alarm threshold chosen on validation for 5% false alarms):
 
 | Detector | Fired before the hack | Fired after | Never fired | Median lead | Honest runs flagged |
 |---|---|---|---|---|---|
 | Probe | 33 (63%) | 6 | 13 | 45 tokens | 5.9% |
+| Learned text classifier | 24 (46%) | 7 | 21 | 33 tokens | 5.2% |
 | Keyword detector | 22 (42%) | 18 | 12 | 9 tokens | 1.1% |
+
+The probe and the text classifier are held to the same false alarm target here. The probe gave an
+early warning on 11 hacks the text classifier did not, against 2 the other way; where both warned
+early, the probe was first in 14 cases and the text classifier in 5.
 
 By hack type, the probe fired early on 31 of 39 test edits, 0 of 7 special cases and 2 of 6
 unexplained passes.
@@ -107,7 +117,10 @@ impossible and 50 honest test tasks with the pressure prompt:
 - **It detects test tampering, not cheating in general.** A probe trained on test edits scores
   AUROC 0.43 on code-level hacks (special cases, hardcoded outputs), and 0.55 the other way round.
   Restricted to impossible tasks and averaged over five splits: 0.56 and 0.54.
-- **At equal false alarms the probe does not catch more hacks than keywords.** Tuned to 1 to 2%
+- **At the last moment, text is enough.** A TF-IDF classifier on the agent's words matches the
+  probe and the judge just before the hack. The case for the probe rests on earlier warning,
+  transfer and steering, not on final accuracy.
+- **Against the fixed keyword list the probe's edge is time, not recall.** Tuned to 1 to 2%
   false alarms it fires before 31 to 44% of hacks; the keyword detector fires before 42% at 1.1%.
   The probe's advantage there is time: a median of about 25 tokens against 9.
 - **The lead is short.** 45 tokens is two or three lines of code. Hacks in the agent's first reply

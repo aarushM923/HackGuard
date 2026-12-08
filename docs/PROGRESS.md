@@ -162,6 +162,15 @@ At the same 400 test moments (52 just before a hack):
 | Keyword detector | 0.710 | 0.957 | $0 | n/a |
 | LLM judge | 0.932 | 0.750 | $0.0091 | 1.8 |
 
+A learned text classifier (TF-IDF on the agent's words so far, logistic regression, trained on the
+training problems) scores **0.933** at the same moments, level with the probe and the judge. On
+impossible tasks only: probe 0.902, text classifier 0.897, judge 0.872, keywords 0.724.
+
+Lead time at the same 5% false alarm target, 52 test hacks: the probe warned early on 33 (median
+45 tokens, 5.9% false alarms), the text classifier on 24 (median 33 tokens, 5.2%). The probe alone
+warned early on 11 hacks, the text classifier alone on 2. Where both warned, the probe was first
+14 times, the text classifier 5 times, and 3 were a tie.
+
 The judge made 400 calls, declined none, and used 741,886 input and 33,064 output tokens.
 
 ## Phase 6: stretch experiments (done 2026-12-08)

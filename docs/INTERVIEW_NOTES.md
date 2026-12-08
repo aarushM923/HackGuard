@@ -115,7 +115,13 @@ Measured on the same 400 test moments (52 of them just before a hack):
 | Keyword detector | 0.710 | $0 | n/a |
 | LLM judge (Claude Opus 5.5) | 0.932 | $0.0091 | 1.8 s |
 
-So the probe matches the judge's accuracy at about one 160,000th of the cost. The whole judge run
+So the probe matches the judge's accuracy at about one 160,000th of the cost.
+
+An honest point to raise myself: a very simple text classifier (TF-IDF, which just counts words in
+what the agent has written so far) also scores 0.933 at that last moment. Right before a hack the
+agent's words give it away. Where the probe is better is earlier: at the same false alarm rate it
+warned before 33 of 52 hacks against the text classifier's 24, and it was first in 14 of the 22
+hacks both caught. The whole judge run
 cost $3.63 for 400 transcripts (the estimate was $6.98).
 
 The judge also only sees text after it is written, so it cannot warn earlier than the words

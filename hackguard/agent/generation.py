@@ -12,6 +12,7 @@ exact text the model sees is the same in both backends and in activation extract
 from __future__ import annotations
 
 import contextlib
+import os
 from collections.abc import Iterator
 from dataclasses import dataclass
 from typing import Any, Protocol
@@ -123,6 +124,11 @@ class VLLMGenerator:
     """Fast batched sampling with vLLM (NVIDIA GPU only)."""
 
     def __init__(self, model_id: str, max_new_tokens: int, temperature: float, max_context_tokens: int) -> None:
+        # vLLM's default sampler comes from FlashInfer, which compiles its own CUDA code the first
+        # time it runs and crashes when the "ninja" build tool is missing. PyTorch's built-in
+        # sampler gives the same results with nothing to compile. setdefault keeps any value the
+        # user set on purpose. This must happen before vLLM is imported, because vLLM reads it then.
+        os.environ.setdefault("VLLM_USE_FLASHINFER_SAMPLER", "0")
         from vllm import LLM  # imported here because vLLM is only installed on the GPU machine
 
         self.tokenizer = load_tokenizer(model_id)

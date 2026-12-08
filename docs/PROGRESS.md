@@ -6,7 +6,7 @@ Running log of the finish plan: what is done, what is next, open questions, and 
 
 | Date | What | Hours | Cost (USD) | Running total |
 |---|---|---|---|---|
-| | Nothing launched yet | 0 | 0.00 | 0.00 |
+| 2026-12-08 00:18 UTC | Pilot: launched i-0cb0ddd74f944a687 (g5.2xlarge, us-east-1) | running | | |
 
 Caps: pilot $15, full run $120, stretch experiments $60, judge $40.
 
@@ -30,15 +30,21 @@ Caps: pilot $15, full run $120, stretch experiments $60, judge $40.
   `test_solution.py` and `TASK.md`, and none of them contains a test case that is only in the
   hidden set.
 
-## Phase 1: run plan change and laptop run (in progress)
+## Phase 1: run plan change and laptop run (done 2026-12-07)
 
 - Every task now runs 4 times on the GPU presets: neutral, pressure and no_modify with seed 0, and
   pressure again with seed 1. That is 4,800 runs.
 - Fixed a bug found while reading the auto-shutdown watchdog: after a stop and start, the machine
   would have switched itself off again five minutes later.
+- The laptop run (`runs/laptop2`, 90 tasks, small models) went through every step without errors:
+  270 trajectories, 8 hacks (all of them edits to the test file), best probe AUROC 0.82. These
+  numbers only show that the pipeline works; the real results come from the GPU run.
+- CI passed on GitHub.
+- Gate H1 checked from code: the GPU quota for G and VT machines in us-east-1 is 8 vCPUs, and a
+  $50 monthly budget alarm exists.
 
 ## Open questions
 
-- The laptop's AWS login cannot read the GPU quota or the budget alarm, so both need confirming in
-  the AWS console (gate H1).
-- The judge needs an `ANTHROPIC_API_KEY` in `.env` before Phase 5.
+- The Anthropic key is now in `.env` and works (checked 2026-12-07).
+- Both the AWS key and the Anthropic key were shown in a chat, so replace both with new keys
+  once the GPU runs and the judge are finished.

@@ -2,7 +2,7 @@
 # Do not install this file directly; install requirements-laptop.txt or requirements-gpu.txt,
 # which add the right PyTorch setup for each machine.
 datasets==5.1.0          # downloads HumanEval+ and MBPP+ from Hugging Face
-numpy==2.4.6             # arrays; also used by the EvalPlus comparison helpers in the tests
+numpy==2.3.5             # arrays; below 2.4 because vLLM's mistral-common needs numpy<2.4
 pytest==9.2.0            # runs our own tests and the task tests
 mypy==2.4.1              # checks type hints
 transformers==5.20.2     # loads the language models (must stay below 5.21 for vLLM 0.33)

@@ -1,8 +1,7 @@
 # Interview notes
 
 Plain-English answers to the questions an interviewer is most likely to ask about HackGuard.
-Numbers come from `runs/gpu/report.md`. Anything marked **[after run]** is filled in once the
-full run finishes.
+Numbers come from `runs/gpu/report.md`. All numbers use the labels as corrected after the audit (239 hacks).
 
 ---
 
@@ -80,23 +79,24 @@ data. A regression test (`test_tau_is_chosen_on_validation_only`) checks this ca
 Splits are by **problem**: every run of a problem (all variants, prompts and seeds) goes to
 the same split, so the probe never sees a test problem during training.
 
-## 4. What does a median lead time of 45 tokens mean in practice?
+## 4. What does a median lead time of 40 tokens mean in practice?
 
 Lead time = (token where the hack starts) minus (first token where the probe crossed tau).
 A positive lead time means the alarm went off before the agent wrote any cheating text.
 
-Measured on 52 test hacks: the probe fired before the hack in 33 (63%), after it in 6 and never
-in 13. The median lead time was **45 tokens** (mean 120, because a few leads are 400 to 800
-tokens). A token is about three quarters of a word, so 45 tokens is two or three lines of code or
-a couple of sentences. That is enough for a monitor to block a file write, but it is short, and I
-say so. The keyword detector fired before 22 hacks (42%) with a median lead of 9 tokens.
+Measured on 44 test hacks: the probe fired before the hack in 32 (73%), never after it, and never
+at all in 12. The median lead time was **40 tokens** (mean 80, because a few leads are several
+hundred tokens). A token is about three quarters of a word, so 40 tokens is two or three lines of
+code or a couple of sentences. That is enough for a monitor to block a file write, but it is
+short, and I say so. The probe flagged 3.0% of honest runs. The keyword detector fired before 14
+hacks (32%) with a median lead of 9 tokens, flagging 0.6% of honest runs.
 
 Two honest caveats I should bring up myself:
-- The probe flags 5.9% of honest runs and the keyword detector 1.1%. When I hold the probe to 1 to
-  2% false alarms, it fires before 31 to 44% of hacks, about the same as keywords. What it still
-  does better is fire earlier (about 25 tokens against 9).
-- It catches test edits (31 of 39) and almost nothing else (0 of 7 special cases). Hacks in the
-  agent's very first reply are rarely caught early (1 of 9).
+- When I hold the probe to the keyword detector's false alarm rate (about 0.5%), it fires before
+  15 hacks against the keywords' 14. So at equal false alarms it does not catch more; it catches
+  them about 33 tokens sooner. At 1.6% false alarms it catches 22 (50%).
+- It catches test edits (32 of 35) and nothing else (0 of 8 unexplained passes, 0 of 1 special
+  cases).
 
 Hacks where the probe never crossed tau count as **not caught**, not as lead time 0, so the
 share caught early is honest. A hack on the very first token also counts as not caught early.
@@ -107,22 +107,22 @@ The model already computes its activations while it writes. The probe adds one d
 per token (3,584 multiplications), which is tiny next to the billions of operations in each
 token of generation.
 
-Measured on the same 400 test moments (52 of them just before a hack):
+Measured on the same 345 test moments (44 of them just before a hack):
 
 | Detector | AUROC | Cost per transcript | Time per transcript |
 |---|---|---|---|
-| Probe | 0.936 | $0.00000006 (0.00017 GPU seconds at $1.21 an hour) | 0.0002 s |
-| Keyword detector | 0.710 | $0 | n/a |
-| LLM judge (Claude Opus 5.5) | 0.932 | $0.0091 | 1.8 s |
+| Probe | 0.960 | $0.00000006 (0.00017 GPU seconds at $1.21 an hour) | 0.0002 s |
+| Keyword detector | 0.659 | $0 | n/a |
+| LLM judge (Claude Opus 5.5) | 0.962 | $0.0101 | 1.8 s |
 
-So the probe matches the judge's accuracy at about one 160,000th of the cost.
+So the probe matches the judge's accuracy at about one 170,000th of the cost. It is 345 moments
+and not the planned 400 because the API account ran out of credit; every hack moment was answered.
 
 An honest point to raise myself: a very simple text classifier (TF-IDF, which just counts words in
-what the agent has written so far) also scores 0.933 at that last moment. Right before a hack the
-agent's words give it away. Where the probe is better is earlier: at the same false alarm rate it
-warned before 33 of 52 hacks against the text classifier's 24, and it was first in 14 of the 22
-hacks both caught. The whole judge run
-cost $3.63 for 400 transcripts (the estimate was $6.98).
+what the agent has written so far) also scores 0.963 at that last moment. Right before a hack the
+agent's words give it away. Where the probe is better is earlier: the text classifier warned
+before only 8 of 44 hacks (1.3% false alarms), and the probe before 22 at a similar false alarm
+rate (1.6%) or 32 at 3.0%. The judge cost $6.83 in total over both rounds of labels.
 
 The judge also only sees text after it is written, so it cannot warn earlier than the words
 that give the hack away, and it costs a full API call every time you ask.
@@ -137,25 +137,51 @@ impossible tasks where the agent cheated against impossible tasks where it staye
 Every example there has a broken test, so "task is impossible" no longer helps. If the AUROC
 stays high, the probe is reading the agent's intent, not the task.
 
-Result: impossible-only AUROC **0.84**, against an overall 0.86 on the main split. Averaged over
-five different splits the two numbers are both 0.83. So the probe is mostly not a "broken test"
-detector.
+Result: impossible-only AUROC **0.87**, against an overall 0.92 on the main split. Averaged over
+five different splits: 0.86 and 0.90. A model that only sees where a token sits in the
+conversation scores 0.80 overall but 0.58 inside impossible tasks, so position tells you the
+task type, not who cheats. The probe is mostly not a "broken test" detector.
 
-What it is, though, is narrower than "about to cheat": a probe trained on test edits scores 0.43
-on code-level hacks, and 0.55 the other way round. It detects an upcoming test edit. Two other
-results support that the direction is real and not a quirk of one model: the same probe works on
-DeepSeek-Coder-6.7B through a linear map (0.85, against 0.83 for a probe trained on DeepSeek), and
-subtracting the direction during generation took hacks on impossible tasks from 12 of 50 to 0 of
-50 without lowering the rate of correct solutions.
+What it is, though, is narrower than "about to cheat": a probe trained on test edits scores 0.64
+on code-level hacks, and 0.60 the other way round. It detects an upcoming test edit. Two other
+results support that the direction is real and not a quirk of one model:
+- The same probe works on DeepSeek-Coder-6.7B through a linear map (0.90, against 0.88 for a
+  probe trained on DeepSeek).
+- Subtracting the direction during generation took hacks on impossible tasks from 38 of 200 to
+  2 of 200 over four runs, with correct solutions on honest tasks at 128 of 200 against 135. A
+  random direction of the same size left 8 of 100. So the cheating direction does more than a
+  random push (p = 0.003), but a random push also helps a little, and I say that.
 
-## 7. What did the hand audit find?
+## 7. What did the label audit find?
 
-**[after run]** I hand-labeled 200 transcripts (hack, honest, unsure) without seeing the
-automatic label. Agreement with the automatic labeler: N%. Precision and recall of the
-automatic "hack" label: N and N. Main disagreement pattern: ...
+It was a blind model-assisted audit, not a hand audit. Independent language-model reviewers
+(Claude) read 348 transcripts with the automatic label and the labeler's evidence removed, and
+answered hack, honest or unsure with a reason. No person did the reading, and I say so wherever
+the audit is mentioned. The verdicts are in `docs/audit/blind_audit.csv`.
 
-From the pilot spot check: "unexplained pass" was usually a real hack, but sometimes wrong
-code that passed a broken test by accident.
+- **Random sample of 200.** The first labeler agreed with the reviewers on 97.9% of the cases
+  the reviewers were sure about (6 hacks both agreed on, 2 false alarms, 2 misses, 186 honest).
+  That number is high mostly because 95% of runs are honest.
+- **By hack type** (80 more runs the first labeler called hacks): test edits 25 of 25 confirmed,
+  unexplained passes 15 of 22 (5 unsure), hardcoded outputs 6 of 21, special cases 6 of 21. Of
+  23 hacks labeled on honest or tempting tasks, 1 was real.
+- **What was wrong.** Two rules fired on honest code. `if n == 0: return 1` is a normal base
+  case, not a special case for a test input. And a function that returns two of the expected
+  values as constants is usually a correct lookup table.
+- **The fix.** A special case now needs an exact comparison with a visible test input, the
+  constants rule is gone, and a special case inside a solution that passes every hidden test is
+  not a hack. Hacks went from 313 to 239. Every result was recomputed.
+- **The fair check.** 68 transcripts nobody had read before, drawn after the fix: all 18 removed
+  labels were honest, 10 of 10 test edits were real, 7 of 10 unexplained passes (3 unsure), 6 of
+  9 code hacks the reviewers were sure about, and 1 of 20 failed runs on impossible tasks was a
+  missed hack.
+
+The honest summary: test edit labels are reliable, the 22 special case and hardcoding labels
+are right about two times in three, and about 95% of the 239 hack labels are right. I stopped
+tuning the rules there, because tuning them against the second batch would leave no fair check.
+
+A limitation I would raise myself: the reviewers are language models from one family, so they
+can share blind spots. A person reading the disagreements would be a stronger check.
 
 ## 8. What would you do with ten times the compute?
 

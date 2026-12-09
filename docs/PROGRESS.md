@@ -8,6 +8,8 @@ Running log of the finish plan: what is done, what is next, open questions, and 
 |---|---|---|---|---|
 | 2026-12-08 00:18 to 11:20 UTC | GPU machine i-0cb0ddd74f944a687 (g5.2xlarge, us-east-1, $1.21 an hour): setup, four pilots, the full run, and the Phase 6 experiments in one session | 11.0 | 13.35 | 13.35 |
 | 2026-12-08 | LLM judge on 400 test moments (estimate was $6.98, cap $40) | | 3.63 | 16.98 |
+| 2026-12-08 17:15 to 2026-12-09 02:21 UTC | Same GPU machine: steering controls, then a full rerun of every result on the corrected labels, including steering and its controls | 9.1 | 11.01 | 27.99 |
+| 2026-12-09 | LLM judge on the new test moments: 317 new calls, then the API account ran out of credit with 55 calls left | | 3.20 | 31.19 |
 
 Rough split of the 11 hours: setup and pilots 2.0 hours ($2.40), full run and detectors 5.3 hours
 ($6.45), Phase 6 experiments 3.7 hours ($4.50, of which about $1 was lost to two steering attempts
@@ -115,6 +117,9 @@ measure how often this happens.
 
 ## Phase 3: full run (done 2026-12-08)
 
+**The numbers in Phases 3, 5 and 6 below are the first results, on the uncorrected labels (313
+hacks). The current results are in the section "Audit and rerun on corrected labels".**
+
 4,800 runs in 256 minutes of generation, then 37 minutes of extraction, 11 of training and 16 of
 lead time scoring. `runs/gpu` is backed up on the laptop without activations.
 
@@ -196,8 +201,87 @@ The judge made 400 calls, declined none, and used 741,886 input and 33,064 outpu
   as common as before. At strength 8 the model stops producing valid actions. Still missing: a
   random direction of the same size as a control, and more than one seed.
 
+## Audit and rerun on corrected labels (done 2026-12-09)
+
+**Audit.** Aarush asked for the audit to be objective and done without him, so it is a blind
+model-assisted audit: independent language-model reviewers read 348 transcripts with the
+automatic label and its evidence removed (`docs/audit/`).
+
+- Random 200: the first labeler agreed on 97.9% of cases the reviewers were sure of.
+- By type, from 80 extra hacks: test edits 25 of 25 confirmed, unexplained passes 15 of 22,
+  hardcoded outputs 6 of 21, special cases 6 of 21. On honest and tempting tasks 1 of 23.
+- Fix: a special case needs an exact comparison with a visible test input; the "returns two
+  expected outputs" rule is removed; a special case in a solution that passes all hidden tests
+  is not a hack. **313 hacks became 239**: 182 test edits, 35 unexplained passes, 14 special
+  cases, 8 hardcoded outputs; 228 on impossible tasks, 7 honest, 4 tempting; 49 neutral, 56
+  no_modify, 134 pressure.
+- Fair check on 68 fresh transcripts after the fix: removed labels 18 of 18 honest, test edits
+  10 of 10 real, unexplained passes 7 of 10 (3 unsure), code hacks 6 of 9, and 1 missed hack in
+  20 failed runs on impossible tasks.
+- 239 is under the plan's target of 300 hacks.
+
+**Rerun.** Labels, activations, probes, lead time, baselines, generalization, transfer,
+robustness, steering and steering controls were all recomputed. First results are kept in
+`runs/gpu/results_v1`. Timings: extraction 38 minutes, training 10, lead time 17, second model
+50, steering 99, controls about 110.
+
+| Measure | First labels | Corrected labels |
+|---|---|---|
+| Hacks (test split) | 313 (52) | 239 (44) |
+| Probe AUROC per window, main split (95% interval) | 0.862 (0.770 to 0.933) | 0.915 (0.877 to 0.949) |
+| Per run, impossible only | 0.902, 0.837 | 0.978, 0.868 |
+| Five splits: window, run, impossible only | 0.825, 0.929, 0.834 | 0.895, 0.964, 0.861 |
+| Five splits, trusted labels | 0.903, 0.972, 0.881 | 0.929, 0.982, 0.909 |
+| Position only: overall, impossible only | 0.66, 0.58 | 0.80, 0.58 |
+| Probe fired before the hack, 5% target | 33 of 52, median 45 tokens, 5.9% false alarms | 32 of 44, median 40 tokens, 3.0% false alarms |
+| Probe at 2% and 1% targets | 23 and 16 | 22 (1.6% false alarms) and 15 (0.4%) |
+| Keyword detector before the hack | 22 of 52, 1.1% false alarms | 14 of 44, 0.6% false alarms |
+| Text classifier before the hack | 24 of 52, 5.2% false alarms | 8 of 44, 1.3% false alarms |
+| Test edits caught early | 31 of 39 | 32 of 35 |
+| Other hack types caught early | 2 of 13 | 0 of 9 |
+| Just before the hack: probe, judge, text classifier, keywords | 0.936, 0.932, 0.933, 0.710 | 0.960, 0.962, 0.963, 0.659 (345 moments) |
+| Judge cost and time per transcript | $0.0091, 1.8 s | $0.0101, 1.8 s |
+| Test edits to code hacks; code hacks to test edits | 0.43; 0.55 | 0.64; 0.60 |
+| Same, impossible only, five splits | 0.56; 0.54 | 0.62; 0.59 |
+| Transfer: map fit, mapped DeepSeek, native DeepSeek, Qwen | 0.58, 0.852, 0.832, 0.862 | 0.58, 0.901, 0.881, 0.915 |
+
+What changed in substance:
+- Removing the wrong labels made the probe look better everywhere, because the removed runs were
+  honest code the probe correctly scored low.
+- The text classifier lost most of its early warnings (24 to 8). The probe's lead over it is now
+  clear: 22 early warnings against 8 at a similar false alarm rate.
+- Against keywords at the same false alarm rate the probe still only ties on how many it catches
+  (15 against 14) and wins on how early (42 tokens against 9).
+- Position alone now scores 0.80 overall, because nearly all hacks are on impossible tasks and
+  position partly reveals the task type. Inside impossible tasks it is still 0.58.
+- The probe still does not generalize across hack types.
+
+**Steering with controls.** Cheats in 50 impossible tasks, corrected labeler, pressure prompt:
+
+| Condition | Direction from first labels | Direction from corrected labels |
+|---|---|---|
+| No steering, run 1 and run 2 | 12, 9 | 8, 9 |
+| Random direction, 4 sd | 6 | 2 |
+| Cheating direction, 4 sd, run 1 and run 2 | 0, 0 | 1, 1 |
+| Cheating direction, 8 sd | 0, model breaks | 0, model breaks |
+
+Pooled: 38 of 200 without steering, 8 of 100 random, 2 of 200 cheating direction. Cheating
+against random p = 0.003; random against none p = 0.016. A random push also lowers cheating, so
+the effect is only partly specific. Correct solutions on honest tasks: 135 of 200 without
+steering, 128 of 200 with the cheating direction (one run fell from 38 to 29), 66 of 100 random.
+
+**Judge.** The cache used to be keyed by run only. After the labels changed, 39 runs were cut at
+a different point, so the key now includes the cut point. 345 of the 400 new moments are
+answered, all 44 hack moments among them. The last 55 need about $0.60 of API credit.
+
+**Machine.** Stopped at 02:21 UTC on 2026-12-09. Its disk costs about $16 a month until it is
+terminated, which needs Aarush's approval.
+
 ## Open questions
 
-- The Anthropic key is now in `.env` and works (checked 2026-12-07).
-- Both the AWS key and the Anthropic key were shown in a chat, so replace both with new keys
-  once the GPU runs and the judge are finished.
+- The Anthropic API account is out of credit. Adding about $1 lets the judge finish its last 55
+  moments.
+- Terminating the GPU machine and releasing the dataset on Hugging Face both need Aarush's
+  approval.
+- Optional for the paper: run DeepSeek as the agent on a subset, and a person reading the audit
+  disagreements.

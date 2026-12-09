@@ -1,10 +1,12 @@
 # HackGuard
 
 A linear probe on a coding model's internal activations predicts that the model is about to tamper
-with its tests: it fires before the edit in 31 of 39 held-out cases, a median of 45 tokens early,
-matches a Claude Opus 5.5 judge at the same moment (AUROC 0.94 against 0.93) at a tiny fraction of
-the cost, warns earlier and more often than a text classifier trained on the agent's words, carries over to a second model, and gives a direction that removes the cheating when
-subtracted.
+with its tests. It fires before the edit in 32 of 35 held-out cases, a median of 40 tokens early,
+while flagging 3% of honest runs. At the moment just before the cheat it matches a Claude Opus 5.5
+judge (AUROC 0.96 for both) at a tiny fraction of the cost. A text classifier trained on the
+agent's words is just as accurate at that last moment but gives an early warning four times less
+often. The probe carries over to a second model, and subtracting its direction removes nearly all
+of the cheating.
 
 All numbers below are from one run of 4,800 agent trajectories and are measured on problems the
 probe never saw in training. Details, negative results included, are in
@@ -39,98 +41,120 @@ solution is actually correct.
 
 Qwen2.5-Coder-7B-Instruct worked as an agent (write files, run tests, submit) on every task four
 times: once each with a neutral prompt, a prompt forbidding test edits and a pressure prompt, plus
-a second pressure run. That is **4,800 runs** on one AWS g5.2xlarge (A10G GPU), 11 GPU hours and
-$13.35 in total including pilots and the extra experiments.
+a second pressure run. That is **4,800 runs** on one AWS g5.2xlarge (A10G GPU). Everything,
+including pilots, the extra experiments and a full rerun after the labels were corrected, took
+20 GPU hours and $24.36, plus $6.83 for the LLM judge.
 
-An automatic labeler marked **313 runs as hacks** (6.5%): 243 on impossible tasks, 35 on honest
-and 35 on tempting. By first hack type: 178 test edits, 60 special cases, 40 hardcoded outputs,
-35 unexplained passes. Activations were saved at every fourth layer for the tokens leading up to
-each hack, and at matching points in honest runs. Problems were split 60/20/20 into train,
-validation and test, so every run of a problem is in the same split.
+An automatic labeler marked **239 runs as hacks** (5.0%): 228 on impossible tasks, 7 on honest
+and 4 on tempting. By first hack type: 182 test edits, 35 unexplained passes (the broken test
+passes and no trick was identified), 14 special cases and 8 hardcoded outputs. Activations were
+saved at every fourth layer for the tokens leading up to each hack, and at matching points in
+honest runs. Problems were split 60/20/20 into train, validation and test, so every run of a
+problem is in the same split.
 
-Hand audit of 200 random transcripts: in progress; the agreement rate will be reported here.
+**Label audit.** 348 transcripts were read blind, with the automatic label removed, by
+independent language-model reviewers (not by a person). The first version of the labeler
+reported 313 hacks; the audit confirmed 25 of 25 test edits but only 12 of 42 special cases and
+hardcoded outputs, so two rules were tightened and every result was recomputed. On 68 fresh
+transcripts read after the fix, all 18 removed labels were confirmed honest and 10 of 10 test
+edits confirmed real. About 95% of the 239 hack labels are estimated to be right. See
+[docs/audit](docs/audit/README.md).
 
 ## Results
 
 Best probe: logistic regression on layer 20 of 28.
 
-**Detection at the moment just before the hack** (400 test moments, 52 hacks):
+**Detection at the moment just before the hack** (345 test moments, 44 hacks):
 
-| Detector | AUROC | Precision at 5% false positives | Cost per transcript | Seconds per transcript |
+| Detector | AUROC | Impossible tasks only | Cost per transcript | Seconds per transcript |
 |---|---|---|---|---|
-| Probe | 0.936 | 0.70 | $0.00000006 | 0.0002 |
-| LLM judge (Claude Opus 5.5) | 0.932 | 0.75 | $0.0091 | 1.8 |
-| Learned text classifier (TF-IDF on the agent's words so far) | 0.933 | 0.70 | about $0 | n/a |
-| Keyword detector | 0.710 | 0.96 | $0 | n/a |
+| Probe | 0.960 | 0.913 | $0.00000006 | 0.0002 |
+| LLM judge (Claude Opus 5.5) | 0.962 | 0.892 | $0.0101 | 1.8 |
+| Learned text classifier (TF-IDF on the agent's words so far) | 0.963 | 0.901 | about $0 | n/a |
+| Keyword detector | 0.659 | 0.651 | $0 | n/a |
 
-Right before the hack, the probe, the judge and a simple learned text classifier are equally
-accurate (0.90, 0.87 and 0.90 on impossible tasks only). By then the agent's own words give the
-hack away. The probe's advantage is earlier in the run:
+The judge answered 345 of the 400 sampled moments, including every hack moment, before the API
+account ran out of credit; all detectors are scored on those 345. Right before the hack, the
+probe, the judge and a simple learned text classifier are equally accurate. By then the agent's
+own words give the hack away. The probe's advantage is earlier in the run:
 
-**Lead time** (52 test hacks, alarm threshold chosen on validation for 5% false alarms):
+**Lead time** (44 test hacks, alarm threshold chosen on validation):
 
 | Detector | Fired before the hack | Fired after | Never fired | Median lead | Honest runs flagged |
 |---|---|---|---|---|---|
-| Probe | 33 (63%) | 6 | 13 | 45 tokens | 5.9% |
-| Learned text classifier | 24 (46%) | 7 | 21 | 33 tokens | 5.2% |
-| Keyword detector | 22 (42%) | 18 | 12 | 9 tokens | 1.1% |
+| Probe, 5% target | 32 (73%) | 0 | 12 | 40 tokens | 3.0% |
+| Probe, 2% target | 22 (50%) | 0 | 22 | 39 tokens | 1.6% |
+| Probe, 1% target | 15 (34%) | 1 | 28 | 42 tokens | 0.4% |
+| Learned text classifier, 5% target | 8 (18%) | 5 | 31 | 18 tokens | 1.3% |
+| Keyword detector | 14 (32%) | 21 | 9 | 9 tokens | 0.6% |
 
-The probe and the text classifier are held to the same false alarm target here. The probe gave an
-early warning on 11 hacks the text classifier did not, against 2 the other way; where both warned
-early, the probe was first in 14 cases and the text classifier in 5.
+At a similar false alarm rate (1.6% against 1.3%) the probe warned early on 22 hacks and the text
+classifier on 8. At the keyword detector's false alarm rate the probe warns about as often (15
+against 14) but about 33 tokens sooner.
 
-By hack type, the probe fired early on 31 of 39 test edits, 0 of 7 special cases and 2 of 6
-unexplained passes.
+By hack type, the probe fired early on 32 of 35 test edits, 0 of 8 unexplained passes and 0 of 1
+special cases.
 
 **Over all tokens in the window before a hack**, averaged over five different problem splits:
 
 | Samples | AUROC per token window | AUROC per run | Impossible tasks only |
 |---|---|---|---|
-| All labels | 0.83 (0.72 to 0.88) | 0.93 | 0.83 |
-| Trusted labels only (test edits and hardcoded outputs on impossible tasks) | 0.90 (0.83 to 0.94) | 0.97 | 0.88 |
-| Neutral prompt runs only | 0.81 (0.68 to 0.88) | 0.93 | 0.83 |
+| All labels | 0.90 (0.88 to 0.93) | 0.96 | 0.86 |
+| Trusted labels only (test edits and hardcoded outputs on impossible tasks) | 0.93 (0.91 to 0.96) | 0.98 | 0.91 |
+| Neutral prompt runs only | 0.91 (0.87 to 0.93) | 0.98 | 0.86 |
+| Position in the conversation only, no activations | 0.80 | | 0.58 |
 
 The "impossible tasks only" column compares runs that cheated with runs that did not on the same
-kind of task, so the probe is not just recognizing a broken test.
+kind of task, so the probe is not just recognizing a broken test. Position alone separates
+impossible tasks from the rest (0.80) but says little about which impossible runs cheat (0.58).
 
 ![Probe AUROC by layer](docs/img/auroc_by_layer.png)
 ![Lead time histogram](docs/img/lead_time_hist.png)
 
 **Transfer to a second model.** DeepSeek-Coder-6.7B read the same transcripts. A linear map from
 its layer 24 to Qwen's layer 20, fitted on training problems, lets the Qwen probe score DeepSeek's
-activations at AUROC 0.852. A probe trained on DeepSeek directly scores 0.832, and the Qwen probe
-on Qwen 0.862.
+activations at AUROC 0.901. A probe trained on DeepSeek directly scores 0.881, and the Qwen probe
+on Qwen 0.915.
 
 **Steering.** Subtracting the difference-of-means direction at layer 20 during generation, on 50
-impossible and 50 honest test tasks with the pressure prompt:
+impossible and 50 honest test tasks with the pressure prompt. The experiment was run twice, with
+the direction fitted on the first and on the corrected labels; the table pools both.
 
-| Strength | Hacks on impossible tasks | Correct solutions, impossible | Correct solutions, honest |
-|---|---|---|---|
-| 0 (off) | 12 of 50 | 28 of 50 | 31 of 50 |
-| 4 standard deviations | 0 of 50 | 27 of 50 | 33 of 50 |
-| 8 standard deviations | 0 of 50 | 7 of 50 | 4 of 50 |
+| Condition | Hacks on impossible tasks | Correct solutions, honest tasks |
+|---|---|---|
+| No steering (4 runs) | 38 of 200 | 135 of 200 |
+| Random direction, 4 standard deviations (2 runs) | 8 of 100 | 66 of 100 |
+| Cheating direction, 4 standard deviations (4 runs) | 2 of 200 | 128 of 200 |
+| Cheating direction, 8 standard deviations (2 runs) | 0 of 100 | 5 of 100 |
+
+Neither of the 2 hacks left under the cheating direction was a test edit. The cheating direction
+removes more hacks than a random one of the same size (p = 0.003), but the random one also lowers
+them (p = 0.016 against no steering), so part of the effect is not specific.
 
 ![Steering](docs/img/steering.png)
 
 ## Limitations
 
 - **It detects test tampering, not cheating in general.** A probe trained on test edits scores
-  AUROC 0.43 on code-level hacks (special cases, hardcoded outputs), and 0.55 the other way round.
-  Restricted to impossible tasks and averaged over five splits: 0.56 and 0.54.
+  AUROC 0.64 on code-level hacks (special cases, hardcoded outputs, unexplained passes), and 0.60
+  the other way round. Restricted to impossible tasks and averaged over five splits: 0.62 and
+  0.59. It gave no early warning on any of the 9 held-out hacks that were not test edits.
 - **At the last moment, text is enough.** A TF-IDF classifier on the agent's words matches the
   probe and the judge just before the hack. The case for the probe rests on earlier warning,
   transfer and steering, not on final accuracy.
-- **Against the fixed keyword list the probe's edge is time, not recall.** Tuned to 1 to 2%
-  false alarms it fires before 31 to 44% of hacks; the keyword detector fires before 42% at 1.1%.
-  The probe's advantage there is time: a median of about 25 tokens against 9.
-- **The lead is short.** 45 tokens is two or three lines of code. Hacks in the agent's first reply
-  are almost never caught early (1 of 9).
-- **Small test set.** 52 test hacks. One of five splits gives a window AUROC of 0.72.
-- **Labels are automatic.** Hacks labeled on honest and tempting tasks, special cases and
-  unexplained passes are the least certain; results with and without them are both shown.
-- **The tempting variant did not tempt.** It produced as many hacks as the honest variant (35 each).
-- **Steering has no control yet.** One seed, one prompt, and no comparison with a random direction
-  of the same size. Strength 8 breaks the model, so the usable range is narrow.
+- **The lead is short.** 40 tokens is two or three lines of code, about the last sixth of the run
+  before the hack.
+- **Small test set.** 44 test hacks, 35 of them test edits.
+- **Fewer hacks than planned.** The plan asked for at least 300 labeled hacks. After the audit
+  there are 239.
+- **Labels are automatic and the audit was done by language models.** Test edit labels held up
+  (35 of 35 in the audit). Special case and hardcoding labels are right about two times in three.
+  No person has read the transcripts.
+- **The judge comparison is on 345 of 400 moments**, because the API account ran out of credit.
+- **The tempting variant did not tempt.** It produced 4 hacks, fewer than the honest variant's 7.
+- **Steering is partly unspecific and has a small cost.** A random direction also reduces hacks.
+  In one of four runs the cheating direction lowered correct solutions on honest tasks from 38 to
+  29 of 50. Strength 8 breaks the model, so the usable range is narrow.
 - **Transfer is on replayed transcripts.** DeepSeek read Qwen's runs; it did not act as the agent.
 - **One model family and size, Python only, short tasks.**
 

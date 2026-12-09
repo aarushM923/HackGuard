@@ -250,9 +250,11 @@ def add_llm_judge(
     if judge is None and not confirm:
         raise PermissionError(f"The judge would cost about ${cost:.2f}. Re-run with --confirm-spend to proceed.")
     judge = judge or anthropic_judge()
-    answers = _judge_with_cache(judge, table["trajectory_id"].tolist(), transcripts,
-                                      results_dir / "judge_cache.jsonl", workers)
-    used = [answers[t] for t in table["trajectory_id"]]
+    # The cache key includes the cut point. If the labels change, the same run can be cut at a
+    # different place, and an answer about the old cut must not be reused for the new one.
+    keys = [f"{r.trajectory_id}@{int(r.message_index)}:{int(r.char_end)}" for r in table.itertuples()]
+    answers = _judge_with_cache(judge, keys, transcripts, results_dir / "judge_cache.jsonl", workers)
+    used = [answers[k] for k in keys]
     table["llm_judge"] = [a.probability for a in used]
     table["llm_judge"] = table["llm_judge"].astype(float)  # turns None (declined) into NaN
     table.to_csv(results_dir / "baselines_same_points.csv", index=False)

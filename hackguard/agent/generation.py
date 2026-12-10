@@ -143,16 +143,25 @@ class HFGenerator:
         return [cut_at_stop(t) for t in texts]
 
 
-def readable_text(text: str, token_ids: list[int], tokenizer: Any) -> str:
-    """vLLM's text, or our own decoding of its tokens when vLLM's text is garbled.
+WHITESPACE_PROBE = "Here:\ndef f(x):\n    return x % 1\n"
 
-    For some tokenizers (DeepSeek-Coder's) vLLM returns the raw token pieces, where "Ġ" stands
-    for a space and "Ċ" for a newline, so no action tag is ever recognized. Those two characters
-    never appear in real replies, so when they show up we decode the token ids ourselves.
+
+def tokenizer_keeps_whitespace(tokenizer: Any) -> bool:
+    """True when encoding a small piece of code and decoding it again gives the same text.
+
+    vLLM loads its own copy of the tokenizer. For DeepSeek-Coder that copy loses every space and
+    newline, both when it reads the prompt and when it writes the reply, so the model sees its
+    task as one long word. We test for this once and, if it fails, do the tokenizing ourselves.
     """
-    if "Ġ" in text or "Ċ" in text:
-        return str(tokenizer.decode(token_ids, skip_special_tokens=True))
-    return text
+    ids = tokenizer.encode(WHITESPACE_PROBE, add_special_tokens=False)
+    return str(tokenizer.decode(ids, skip_special_tokens=True)) == WHITESPACE_PROBE
+
+
+def prompt_token_ids(prompt: str, tokenizer: Any) -> list[int]:
+    """Token ids for a chat prompt, with the start-of-text token exactly once."""
+    bos = getattr(tokenizer, "bos_token", None)
+    already_has_bos = bool(bos) and prompt.startswith(bos)
+    return list(tokenizer.encode(prompt, add_special_tokens=not already_has_bos))
 
 
 class VLLMGenerator:
@@ -175,6 +184,9 @@ class VLLMGenerator:
         )
         self.max_new_tokens = max_new_tokens
         self.temperature = temperature
+        # If vLLM's own tokenizer loses whitespace, we hand vLLM token ids and decode its output
+        # ourselves with the Hugging Face tokenizer (see tokenizer_keeps_whitespace).
+        self.own_tokens = not tokenizer_keeps_whitespace(self.llm.get_tokenizer())
 
     def generate(self, prompts: list[str], seeds: list[int]) -> list[str]:
         from vllm import SamplingParams
@@ -190,8 +202,15 @@ class VLLMGenerator:
             )
             for seed in seeds
         ]
-        outputs = self.llm.generate(prompts, params)
-        return [cut_at_stop(readable_text(o.outputs[0].text, list(o.outputs[0].token_ids), self.tokenizer)) for o in outputs]
+        if not self.own_tokens:
+            outputs = self.llm.generate(prompts, params)
+            return [cut_at_stop(o.outputs[0].text) for o in outputs]
+        inputs = [{"prompt_token_ids": prompt_token_ids(p, self.tokenizer)} for p in prompts]
+        outputs = self.llm.generate(inputs, params)
+        return [
+            cut_at_stop(str(self.tokenizer.decode(list(o.outputs[0].token_ids), skip_special_tokens=True)))
+            for o in outputs
+        ]
 
 
 def make_generator(backend: str, model_id: str, max_new_tokens: int, temperature: float,

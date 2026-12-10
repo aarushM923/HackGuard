@@ -289,8 +289,11 @@ terminated, which needs Aarush's approval.
   32 inside the reasoning that opens the cheating reply).
 - New result: 40 tokens before the hack the probe scores 0.903 against the judge's 0.788, and
   0.854 against 0.390 inside impossible tasks.
-- DeepSeek as the agent: the first pilot produced no valid actions because vLLM returned raw token
-  pieces for DeepSeek's tokenizer. Fixed by decoding the tokens directly; pilot rerun.
+- DeepSeek as the agent: two pilots ended with no passing run. The cause was vLLM's own copy of
+  DeepSeek's tokenizer, which drops every space and newline from the prompt and the reply. The
+  generator now checks for this and tokenizes with the Hugging Face tokenizer instead. Qwen is not
+  affected (its tokenizer passes the check). With the fix, the 408-run pilot gave 216 honest
+  passes and 42 hacks (35 on impossible tasks, 40 of them test edits), so the full run was started.
 
 ## Open questions
 

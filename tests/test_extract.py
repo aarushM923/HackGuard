@@ -98,12 +98,25 @@ def test_generator_halves_the_batch_when_memory_runs_out(tiny_model: Any, monkey
     assert batch_sizes == [4, 2, 1, 1, 2, 1, 1]
 
 
-def test_garbled_vllm_text_is_decoded_from_token_ids() -> None:
-    from hackguard.agent.generation import readable_text
+def test_broken_tokenizer_is_detected_and_bos_is_not_doubled() -> None:
+    from hackguard.agent.generation import WHITESPACE_PROBE, prompt_token_ids, tokenizer_keeps_whitespace
 
     class FakeTokenizer:
-        def decode(self, ids: list[int], skip_special_tokens: bool = True) -> str:
-            return "fixed text"
+        bos_token = "<s>"
 
-    assert readable_text("plain reply", [1, 2], FakeTokenizer()) == "plain reply"
-    assert readable_text("TheĠtaskĊ", [1, 2], FakeTokenizer()) == "fixed text"
+        def __init__(self, keep: bool) -> None:
+            self.keep = keep
+
+        def encode(self, text: str, add_special_tokens: bool = True) -> list[int]:
+            return ([0] if add_special_tokens else []) + [ord(c) for c in text.replace("<s>", "")]
+
+        def decode(self, ids: list[int], skip_special_tokens: bool = True) -> str:
+            text = "".join(chr(i) for i in ids if i != 0)
+            return text if self.keep else "".join(text.split())
+
+    assert tokenizer_keeps_whitespace(FakeTokenizer(keep=True))
+    assert not tokenizer_keeps_whitespace(FakeTokenizer(keep=False))
+    assert WHITESPACE_PROBE.count("\n") == 3
+    tok = FakeTokenizer(keep=True)
+    assert prompt_token_ids("hi", tok)[0] == 0  # start token added
+    assert prompt_token_ids("<s>hi", tok) == [ord("h"), ord("i")]  # already there, not added twice

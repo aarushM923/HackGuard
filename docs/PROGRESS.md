@@ -281,7 +281,8 @@ terminated, which needs Aarush's approval.
 
 - The Anthropic API account is out of credit. Adding about $1 lets the judge finish its last 55
   moments.
-- Terminating the GPU machine and releasing the dataset on Hugging Face both need Aarush's
-  approval.
+- The dataset was published on 2026-12-10 at
+  https://huggingface.co/datasets/aarushM0923/hackguard-trajectories (approved by Aarush).
+- Terminating the GPU machine needs Aarush's approval. It is kept, stopped, for now.
 - Optional for the paper: run DeepSeek as the agent on a subset, and a person reading the audit
   disagreements.

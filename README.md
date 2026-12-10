@@ -178,6 +178,11 @@ Closest prior work, all of which this project builds on or should be read agains
 - Guide Labs, *Reward Hacking Defenses Are Fragile* (2026), and a LessWrong negative result in
   which string matching equalled a probe; the keyword baseline here is included for that reason.
 
+## Dataset
+
+The 4,800 runs, their labels, the 1,200 tasks and the audit verdicts are public at
+[huggingface.co/datasets/aarushM0923/hackguard-trajectories](https://huggingface.co/datasets/aarushM0923/hackguard-trajectories).
+
 ## Reproduce
 
 ```bash

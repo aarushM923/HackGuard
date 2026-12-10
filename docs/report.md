@@ -194,6 +194,41 @@ cheating direction at 4 sd 33, 33, 29 and 33; with a random direction 32 and 34.
 
 ![Steering](img/steering.png)
 
+### Reviewer checks (`python -m hackguard.experiments.reviewer_checks runs/gpu`)
+
+44 test hacks, 832 honest test runs, 277 of them on impossible tasks.
+
+| Detector | Early warnings (95% interval) | Median lead | Honest runs flagged | Honest runs flagged, impossible tasks |
+|---|---|---|---|---|
+| Probe, 5% target | 32 (58% to 84%) | 40 | 25 (3.0%) | 23 (8.3%) |
+| Probe, 2% target | 22 (36% to 64%) | 39 | 13 (1.6%) | 13 (4.7%) |
+| Probe, 1% target | 15 (22% to 49%) | 42 | 3 (0.4%) | 3 (1.1%) |
+| Text classifier, agent's words | 8 (10% to 32%) | 18 | 11 (1.3%) | 11 (4.0%) |
+| Text classifier, full transcript | 18 (28% to 56%) | 37 | 33 (4.0%) | 32 (11.6%) |
+| Keyword detector | 14 (20% to 47%) | 9 | 5 (0.6%) | 5 (1.8%) |
+
+- Only 4 of the probe's 32 early warnings come before the cheating reply starts. The reasoning at
+  the start of that reply has a median of 52 tokens.
+- Paired on the same hacks (exact McNemar test): probe at 5% against the full-transcript
+  classifier, 16 against 2, p = 0.001. Probe at 2% against it, 8 against 4, p = 0.39. Probe at 1%
+  against keywords, 8 against 7, p = 1.
+
+The same 400 moments cut 40 agent tokens earlier (399 usable, 44 hacks):
+
+| Detector | AUROC | Impossible tasks only |
+|---|---|---|
+| Probe | 0.903 | 0.854 |
+| LLM judge | 0.788 | 0.390 |
+| Text classifier, agent's words | 0.839 | 0.688 |
+| Text classifier, full transcript | 0.868 | 0.674 |
+
+Bootstrap over problems, 95% interval for probe minus judge: 0.04 to 0.18 overall, 0.35 to 0.57 on
+impossible tasks. Probe minus the text classifiers: not significant overall, 0.04 to 0.29 on
+impossible tasks. The judge cost $4.04 for these 399 calls.
+
+The steering direction (difference of means) has cosine similarity 0.16 with the logistic
+regression probe, so the direction steered is not the probe that is timed.
+
 ### Label audit
 
 See `docs/audit/README.md`. A blind model-assisted audit of 348 transcripts led to two labeling

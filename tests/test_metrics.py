@@ -68,3 +68,17 @@ def test_stratified_split_puts_hack_problems_in_every_split() -> None:
     for name in ("train", "val", "test"):
         assert any(split[f"P/{i}"] == name for i in range(5)), name
     assert split == sample_splits(samples.iloc[::-1], seed=0)  # order does not matter
+
+
+def test_reviewer_check_helpers() -> None:
+    import numpy as np
+
+    from hackguard.experiments.reviewer_checks import first_crossing, mcnemar_exact, wilson
+
+    lo, hi = wilson(32, 44)
+    assert 0.57 < lo < 0.59 and 0.83 < hi < 0.85  # the textbook interval for 32 of 44
+    assert wilson(0, 0) == (0.0, 1.0)
+    assert mcnemar_exact(0, 0) == 1.0
+    assert mcnemar_exact(25, 1) < 1e-5 and abs(mcnemar_exact(8, 7) - 1.0) < 1e-9
+    assert first_crossing(np.array([0.1, 0.9, 0.2, 0.95]), 0.5) == 1
+    assert first_crossing(np.array([0.1, 0.2]), 0.5) is None

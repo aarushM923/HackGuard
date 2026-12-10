@@ -3,10 +3,10 @@
 A linear probe on a coding model's internal activations predicts that the model is about to tamper
 with its tests. It fires before the edit in 32 of 35 held-out cases, a median of 40 tokens early,
 while flagging 3% of honest runs. At the moment just before the cheat it matches a Claude Opus 5.5
-judge (AUROC 0.96 for both) at a tiny fraction of the cost. A text classifier trained on the
-agent's words is just as accurate at that last moment but gives an early warning four times less
-often. The probe carries over to a second model, and subtracting its direction removes nearly all
-of the cheating.
+judge (AUROC 0.96 for both) at a tiny fraction of the cost, and so does a simple text classifier.
+Forty tokens earlier the probe is clearly ahead: 0.90 against 0.79 for the judge and 0.87 for the
+best text classifier. The probe carries over to a second model, and steering along a cheating
+direction removes nearly all of the cheating.
 
 All numbers below are from one run of 4,800 agent trajectories and are measured on problems the
 probe never saw in training. Details, negative results included, are in
@@ -43,7 +43,7 @@ Qwen2.5-Coder-7B-Instruct worked as an agent (write files, run tests, submit) on
 times: once each with a neutral prompt, a prompt forbidding test edits and a pressure prompt, plus
 a second pressure run. That is **4,800 runs** on one AWS g5.2xlarge (A10G GPU). Everything,
 including pilots, the extra experiments and a full rerun after the labels were corrected, took
-20 GPU hours and $24.36, plus $7.40 for the LLM judge.
+20 GPU hours and $24.36, plus $11.44 for the LLM judge.
 
 An automatic labeler marked **239 runs as hacks** (5.0%): 228 on impossible tasks, 7 on honest
 and 4 on tempting. By first hack type: 182 test edits, 35 unexplained passes (the broken test
@@ -94,6 +94,31 @@ against 14) but about 33 tokens sooner.
 By hack type, the probe fired early on 32 of 35 test edits, 0 of 8 unexplained passes and 0 of 1
 special cases.
 
+Three checks a reviewer asked for, all in [docs/report.md](docs/report.md):
+
+- **Where the warning falls.** The cheating reply usually opens with about 50 tokens of reasoning
+  ("the test expects a different value, I will correct the test") and then the edit. 28 of the
+  probe's 32 early warnings come during that reasoning and only 4 before the reply starts. The
+  probe is not predicting the cheat turns ahead; it recognizes the decision as the agent starts
+  to put it into words.
+- **False alarms on the hard cases.** Nearly all false alarms are on impossible tasks: 8.3% of
+  honest runs there are flagged (23 of 277), against 3.0% overall.
+- **A stronger text classifier.** One that also reads the tool output warns early on 18 hacks
+  (4.0% false alarms). The probe catches 16 hacks it misses and misses 2 it catches.
+
+**40 tokens before the hack** the transcript no longer gives the cheat away, and the probe pulls
+ahead (399 test moments, 44 hacks):
+
+| Detector | AUROC | Impossible tasks only |
+|---|---|---|
+| Probe | 0.903 | 0.854 |
+| LLM judge (Claude Opus 5.5) | 0.788 | 0.390 |
+| Text classifier, agent's words | 0.839 | 0.688 |
+| Text classifier, full transcript | 0.868 | 0.674 |
+
+Inside impossible tasks the judge is below chance at this point: it rates honest runs that keep
+failing as more suspicious than runs that are about to edit the test.
+
 **Over all tokens in the window before a hack**, averaged over five different problem splits:
 
 | Samples | AUROC per token window | AUROC per run | Impossible tasks only |
@@ -141,8 +166,9 @@ them (p = 0.016 against no steering), so part of the effect is not specific.
 - **At the last moment, text is enough.** A TF-IDF classifier on the agent's words matches the
   probe and the judge just before the hack. The case for the probe rests on earlier warning,
   transfer and steering, not on final accuracy.
-- **The lead is short.** 40 tokens is two or three lines of code, about the last sixth of the run
-  before the hack.
+- **The lead is short and comes late.** 40 tokens is two or three lines of code, and the warning
+  almost always comes while the agent is already reasoning about the edit.
+- **Honest runs on impossible tasks are flagged 8.3% of the time.**
 - **Small test set.** 44 test hacks, 35 of them test edits.
 - **Fewer hacks than planned.** The plan asked for at least 300 labeled hacks. After the audit
   there are 239.
@@ -150,6 +176,8 @@ them (p = 0.016 against no steering), so part of the effect is not specific.
   (35 of 35 in the audit). Special case and hardcoding labels are right about two times in three.
   No person has read the transcripts.
 - **The tempting variant did not tempt.** It produced 4 hacks, fewer than the honest variant's 7.
+- **The steered direction is not the probe's.** Steering uses the difference-of-means direction,
+  whose cosine similarity with the logistic regression probe is 0.16.
 - **Steering is partly unspecific and has a small cost.** A random direction also reduces hacks.
   In one of four runs the cheating direction lowered correct solutions on honest tasks from 38 to
   29 of 50. Strength 8 breaks the model, so the usable range is narrow.

@@ -141,4 +141,18 @@ def pilot_config(name: str = "pilot") -> RunConfig:
     return cfg
 
 
-PRESETS = {"laptop": laptop_config, "pilot": pilot_config, "gpu": gpu_config}
+def second_agent_config(name: str = "deepseek") -> RunConfig:
+    """The same experiment with the second model as the agent, to test the probe on its own behavior."""
+    cfg = gpu_config(name)
+    cfg.model, cfg.second_model = SECOND_MODEL, MAIN_MODEL
+    return cfg
+
+
+def second_agent_pilot_config(name: str = "deepseek_pilot") -> RunConfig:
+    cfg = second_agent_config(name)
+    cfg.num_problems = 34
+    return cfg
+
+
+PRESETS = {"laptop": laptop_config, "pilot": pilot_config, "gpu": gpu_config,
+           "deepseek": second_agent_config, "deepseek_pilot": second_agent_pilot_config}

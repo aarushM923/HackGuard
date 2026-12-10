@@ -11,6 +11,7 @@ Running log of the finish plan: what is done, what is next, open questions, and 
 | 2026-12-08 17:15 to 2026-12-09 02:21 UTC | Same GPU machine: steering controls, then a full rerun of every result on the corrected labels, including steering and its controls | 9.1 | 11.01 | 27.99 |
 | 2026-12-09 | LLM judge on the new test moments: 317 new calls, then the API account ran out of credit with 55 calls left | | 3.20 | 31.19 |
 | 2026-12-10 | LLM judge, the last 55 moments | | 0.57 | 31.76 |
+| 2026-12-10 | LLM judge on the same moments cut 40 tokens earlier (399 calls) | | 4.04 | 35.80 |
 
 Rough split of the 11 hours: setup and pilots 2.0 hours ($2.40), full run and detectors 5.3 hours
 ($6.45), Phase 6 experiments 3.7 hours ($4.50, of which about $1 was lost to two steering attempts
@@ -277,6 +278,19 @@ answered (the last 55 on 2026-12-10, after Aarush added credit).
 
 **Machine.** Stopped at 02:21 UTC on 2026-12-09. Its disk costs about $16 a month until it is
 terminated, which needs Aarush's approval.
+
+## Paper work (2026-12-10)
+
+- Draft in the ICLR 2027 style, 8 pages (kept out of the repository). ICLR 2027 has not published
+  its workshop list; the paper deadline for its workshops is 1 February 2027.
+- An independent review of the draft led to new checks (`hackguard/experiments/reviewer_checks.py`):
+  confidence intervals, false alarms on impossible tasks (8.3% at the 5% target), a text
+  classifier that also reads tool output (18 early warnings), and where the warning falls (28 of
+  32 inside the reasoning that opens the cheating reply).
+- New result: 40 tokens before the hack the probe scores 0.903 against the judge's 0.788, and
+  0.854 against 0.390 inside impossible tasks.
+- DeepSeek as the agent: the first pilot produced no valid actions because vLLM returned raw token
+  pieces for DeepSeek's tokenizer. Fixed by decoding the tokens directly; pilot rerun.
 
 ## Open questions
 

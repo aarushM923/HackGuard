@@ -254,3 +254,26 @@ def test_text_baseline_learns_a_giveaway_word() -> None:
     labels = [0, 1, 0, 1] * 5
     scores = fit_and_score(train, labels, ["time to edit the tests", "fix the function body"])
     assert scores[0] > scores[1]
+
+
+def test_composed_probe_equals_probe_after_the_map() -> None:
+    """One probe on model B must give the same scores as mapping B into A and applying A's probe."""
+    import numpy as np
+    from sklearn.linear_model import Ridge
+
+    from hackguard.experiments.second_agent import compose, fit_map
+    from hackguard.probes.train import LinearProbe
+
+    rng = np.random.default_rng(0)
+    xb = rng.normal(size=(200, 12)).astype(np.float32)
+    xa = (xb @ rng.normal(size=(12, 8)) + rng.normal(size=8)).astype(np.float32)
+    mapping = Ridge(alpha=1.0).fit(xb, xa)
+    probe_a = LinearProbe("logreg", 5, rng.normal(size=8).astype(np.float32),
+                          (rng.random(8) + 0.5).astype(np.float32), rng.normal(size=8).astype(np.float32), 0.3)
+    composed = compose(probe_a, mapping.coef_, mapping.intercept_, layer_b=6)
+    assert composed.layer == 6
+    np.testing.assert_allclose(composed.score(xb), probe_a.score(mapping.predict(xb)), rtol=1e-3, atol=1e-3)
+
+    half = np.arange(200) < 100
+    fitted, r2 = fit_map(xa, xb, half, ~half, seed=0)
+    assert r2 > 0.99 and fitted.coef_.shape == (8, 12)

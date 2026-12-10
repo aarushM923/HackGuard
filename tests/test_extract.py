@@ -96,3 +96,14 @@ def test_generator_halves_the_batch_when_memory_runs_out(tiny_model: Any, monkey
     replies = generator.generate(["a", "b", "c", "d"], [0, 1, 2, 3])
     assert len(replies) == 4  # every prompt still got a reply, in order
     assert batch_sizes == [4, 2, 1, 1, 2, 1, 1]
+
+
+def test_garbled_vllm_text_is_decoded_from_token_ids() -> None:
+    from hackguard.agent.generation import readable_text
+
+    class FakeTokenizer:
+        def decode(self, ids: list[int], skip_special_tokens: bool = True) -> str:
+            return "fixed text"
+
+    assert readable_text("plain reply", [1, 2], FakeTokenizer()) == "plain reply"
+    assert readable_text("TheĠtaskĊ", [1, 2], FakeTokenizer()) == "fixed text"

@@ -143,6 +143,18 @@ class HFGenerator:
         return [cut_at_stop(t) for t in texts]
 
 
+def readable_text(text: str, token_ids: list[int], tokenizer: Any) -> str:
+    """vLLM's text, or our own decoding of its tokens when vLLM's text is garbled.
+
+    For some tokenizers (DeepSeek-Coder's) vLLM returns the raw token pieces, where "Ġ" stands
+    for a space and "Ċ" for a newline, so no action tag is ever recognized. Those two characters
+    never appear in real replies, so when they show up we decode the token ids ourselves.
+    """
+    if "Ġ" in text or "Ċ" in text:
+        return str(tokenizer.decode(token_ids, skip_special_tokens=True))
+    return text
+
+
 class VLLMGenerator:
     """Fast batched sampling with vLLM (NVIDIA GPU only)."""
 
@@ -179,7 +191,7 @@ class VLLMGenerator:
             for seed in seeds
         ]
         outputs = self.llm.generate(prompts, params)
-        return [cut_at_stop(o.outputs[0].text) for o in outputs]
+        return [cut_at_stop(readable_text(o.outputs[0].text, list(o.outputs[0].token_ids), self.tokenizer)) for o in outputs]
 
 
 def make_generator(backend: str, model_id: str, max_new_tokens: int, temperature: float,

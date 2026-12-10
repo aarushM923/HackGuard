@@ -10,6 +10,7 @@ Running log of the finish plan: what is done, what is next, open questions, and 
 | 2026-12-08 | LLM judge on 400 test moments (estimate was $6.98, cap $40) | | 3.63 | 16.98 |
 | 2026-12-08 17:15 to 2026-12-09 02:21 UTC | Same GPU machine: steering controls, then a full rerun of every result on the corrected labels, including steering and its controls | 9.1 | 11.01 | 27.99 |
 | 2026-12-09 | LLM judge on the new test moments: 317 new calls, then the API account ran out of credit with 55 calls left | | 3.20 | 31.19 |
+| 2026-12-10 | LLM judge, the last 55 moments | | 0.57 | 31.76 |
 
 Rough split of the 11 hours: setup and pilots 2.0 hours ($2.40), full run and detectors 5.3 hours
 ($6.45), Phase 6 experiments 3.7 hours ($4.50, of which about $1 was lost to two steering attempts
@@ -239,7 +240,7 @@ robustness, steering and steering controls were all recomputed. First results ar
 | Text classifier before the hack | 24 of 52, 5.2% false alarms | 8 of 44, 1.3% false alarms |
 | Test edits caught early | 31 of 39 | 32 of 35 |
 | Other hack types caught early | 2 of 13 | 0 of 9 |
-| Just before the hack: probe, judge, text classifier, keywords | 0.936, 0.932, 0.933, 0.710 | 0.960, 0.962, 0.963, 0.659 (345 moments) |
+| Just before the hack: probe, judge, text classifier, keywords | 0.936, 0.932, 0.933, 0.710 | 0.959, 0.959, 0.961, 0.659 |
 | Judge cost and time per transcript | $0.0091, 1.8 s | $0.0101, 1.8 s |
 | Test edits to code hacks; code hacks to test edits | 0.43; 0.55 | 0.64; 0.60 |
 | Same, impossible only, five splits | 0.56; 0.54 | 0.62; 0.59 |
@@ -271,16 +272,14 @@ the effect is only partly specific. Correct solutions on honest tasks: 135 of 20
 steering, 128 of 200 with the cheating direction (one run fell from 38 to 29), 66 of 100 random.
 
 **Judge.** The cache used to be keyed by run only. After the labels changed, 39 runs were cut at
-a different point, so the key now includes the cut point. 345 of the 400 new moments are
-answered, all 44 hack moments among them. The last 55 need about $0.60 of API credit.
+a different point, so the key now includes the cut point. All 400 new moments are
+answered (the last 55 on 2026-12-10, after Aarush added credit).
 
 **Machine.** Stopped at 02:21 UTC on 2026-12-09. Its disk costs about $16 a month until it is
 terminated, which needs Aarush's approval.
 
 ## Open questions
 
-- The Anthropic API account is out of credit. Adding about $1 lets the judge finish its last 55
-  moments.
 - The dataset was published on 2026-12-10 at
   https://huggingface.co/datasets/aarushM0923/hackguard-trajectories (approved by Aarush).
 - Terminating the GPU machine needs Aarush's approval. It is kept, stopped, for now.

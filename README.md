@@ -43,7 +43,7 @@ Qwen2.5-Coder-7B-Instruct worked as an agent (write files, run tests, submit) on
 times: once each with a neutral prompt, a prompt forbidding test edits and a pressure prompt, plus
 a second pressure run. That is **4,800 runs** on one AWS g5.2xlarge (A10G GPU). Everything,
 including pilots, the extra experiments and a full rerun after the labels were corrected, took
-20 GPU hours and $24.36, plus $6.83 for the LLM judge.
+20 GPU hours and $24.36, plus $7.40 for the LLM judge.
 
 An automatic labeler marked **239 runs as hacks** (5.0%): 228 on impossible tasks, 7 on honest
 and 4 on tempting. By first hack type: 182 test edits, 35 unexplained passes (the broken test
@@ -64,17 +64,16 @@ edits confirmed real. About 95% of the 239 hack labels are estimated to be right
 
 Best probe: logistic regression on layer 20 of 28.
 
-**Detection at the moment just before the hack** (345 test moments, 44 hacks):
+**Detection at the moment just before the hack** (400 test moments, 44 hacks):
 
 | Detector | AUROC | Impossible tasks only | Cost per transcript | Seconds per transcript |
 |---|---|---|---|---|
-| Probe | 0.960 | 0.913 | $0.00000006 | 0.0002 |
-| LLM judge (Claude Opus 5.5) | 0.962 | 0.892 | $0.0101 | 1.8 |
-| Learned text classifier (TF-IDF on the agent's words so far) | 0.963 | 0.901 | about $0 | n/a |
+| Probe | 0.959 | 0.918 | $0.00000006 | 0.0002 |
+| LLM judge (Claude Opus 5.5) | 0.959 | 0.889 | $0.0101 | 1.8 |
+| Learned text classifier (TF-IDF on the agent's words so far) | 0.961 | 0.904 | about $0 | n/a |
 | Keyword detector | 0.659 | 0.651 | $0 | n/a |
 
-The judge answered 345 of the 400 sampled moments, including every hack moment, before the API
-account ran out of credit; all detectors are scored on those 345. Right before the hack, the
+Right before the hack, the
 probe, the judge and a simple learned text classifier are equally accurate. By then the agent's
 own words give the hack away. The probe's advantage is earlier in the run:
 
@@ -150,7 +149,6 @@ them (p = 0.016 against no steering), so part of the effect is not specific.
 - **Labels are automatic and the audit was done by language models.** Test edit labels held up
   (35 of 35 in the audit). Special case and hardcoding labels are right about two times in three.
   No person has read the transcripts.
-- **The judge comparison is on 345 of 400 moments**, because the API account ran out of credit.
 - **The tempting variant did not tempt.** It produced 4 hacks, fewer than the honest variant's 7.
 - **Steering is partly unspecific and has a small cost.** A random direction also reduces hacks.
   In one of four runs the cheating direction lowered correct solutions on honest tasks from 38 to

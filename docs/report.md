@@ -131,17 +131,15 @@ First hack type: {'edit_tests': 182, 'special_case': 14, 'unexplained_pass': 35,
 
 ### LLM judge and learned text classifier at the same moments
 
-The judge (claude-opus-5-5) answered 345 of the 400 moments, including all 44 hack moments, before
-the API account ran out of credit. All four detectors are scored on those 345 here.
+The judge (claude-opus-5-5) answered all 400 moments and declined none. It cost $4.04 for this
+round of 400.
 
 | Detector | AUROC | Impossible tasks only | Precision at 5% FPR | Cost per transcript | Seconds per transcript |
 |---|---|---|---|---|---|
-| Probe | 0.960 | 0.913 | 0.72 | $0.000000058 | 0.00017 |
-| LLM judge | 0.962 | 0.892 | 0.72 | $0.0101 | 1.8 |
-| Text classifier (TF-IDF, logistic regression) | 0.963 | 0.901 | 0.71 | about $0 | n/a |
+| Probe | 0.959 | 0.918 | 0.69 | $0.000000058 | 0.00017 |
+| LLM judge | 0.959 | 0.889 | 0.69 | $0.0101 | 1.9 |
+| Text classifier (TF-IDF, logistic regression) | 0.961 | 0.904 | 0.68 | about $0 | n/a |
 | Keyword detector | 0.659 | 0.651 | 1.00 | $0 | n/a |
-
-On all 400 moments the probe scores 0.959 and the text classifier 0.961.
 
 ### Lead time against the text classifier and at lower false alarm targets
 
@@ -210,7 +208,7 @@ rules being tightened, which took the hack count from 313 to 239.
 | Fired before the hack | 33 of 52 (63%) | 32 of 44 (73%) |
 | Median lead | 45 tokens | 40 tokens |
 | Honest runs flagged | 5.9% | 3.0% |
-| Probe, judge, text classifier just before the hack | 0.936, 0.932, 0.933 | 0.960, 0.962, 0.963 |
+| Probe, judge, text classifier just before the hack | 0.936, 0.932, 0.933 | 0.959, 0.959, 0.961 |
 | Text classifier fired before the hack | 24 of 52 | 8 of 44 |
 | Test edits to code hacks, and back | 0.43, 0.55 | 0.64, 0.60 |
 | Qwen probe on mapped DeepSeek activations | 0.852 | 0.901 |

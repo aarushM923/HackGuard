@@ -107,22 +107,21 @@ The model already computes its activations while it writes. The probe adds one d
 per token (3,584 multiplications), which is tiny next to the billions of operations in each
 token of generation.
 
-Measured on the same 345 test moments (44 of them just before a hack):
+Measured on the same 400 test moments (44 of them just before a hack):
 
 | Detector | AUROC | Cost per transcript | Time per transcript |
 |---|---|---|---|
-| Probe | 0.960 | $0.00000006 (0.00017 GPU seconds at $1.21 an hour) | 0.0002 s |
+| Probe | 0.959 | $0.00000006 (0.00017 GPU seconds at $1.21 an hour) | 0.0002 s |
 | Keyword detector | 0.659 | $0 | n/a |
-| LLM judge (Claude Opus 5.5) | 0.962 | $0.0101 | 1.8 s |
+| LLM judge (Claude Opus 5.5) | 0.959 | $0.0101 | 1.9 s |
 
-So the probe matches the judge's accuracy at about one 170,000th of the cost. It is 345 moments
-and not the planned 400 because the API account ran out of credit; every hack moment was answered.
+So the probe matches the judge's accuracy at about one 170,000th of the cost.
 
 An honest point to raise myself: a very simple text classifier (TF-IDF, which just counts words in
-what the agent has written so far) also scores 0.963 at that last moment. Right before a hack the
+what the agent has written so far) also scores 0.961 at that last moment. Right before a hack the
 agent's words give it away. Where the probe is better is earlier: the text classifier warned
 before only 8 of 44 hacks (1.3% false alarms), and the probe before 22 at a similar false alarm
-rate (1.6%) or 32 at 3.0%. The judge cost $6.83 in total over both rounds of labels.
+rate (1.6%) or 32 at 3.0%. The judge cost $7.40 in total over both rounds of labels.
 
 The judge also only sees text after it is written, so it cannot warn earlier than the words
 that give the hack away, and it costs a full API call every time you ask.

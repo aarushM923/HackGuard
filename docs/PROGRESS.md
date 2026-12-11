@@ -12,6 +12,8 @@ Running log of the finish plan: what is done, what is next, open questions, and 
 | 2026-12-09 | LLM judge on the new test moments: 317 new calls, then the API account ran out of credit with 55 calls left | | 3.20 | 31.19 |
 | 2026-12-10 | LLM judge, the last 55 moments | | 0.57 | 31.76 |
 | 2026-12-10 | LLM judge on the same moments cut 40 tokens earlier (399 calls) | | 4.04 | 35.80 |
+| 2026-12-10 to 12-11 | GPU: three DeepSeek pilots, the full DeepSeek agent run, paper builds | 19.6 | 23.68 | 59.48 |
+| 2026-12-11 | GPU: restart to collect results and build the paper | 0.3 | 0.36 | 59.84 |
 
 Rough split of the 11 hours: setup and pilots 2.0 hours ($2.40), full run and detectors 5.3 hours
 ($6.45), Phase 6 experiments 3.7 hours ($4.50, of which about $1 was lost to two steering attempts
@@ -294,6 +296,11 @@ terminated, which needs Aarush's approval.
   generator now checks for this and tokenizes with the Hugging Face tokenizer instead. Qwen is not
   affected (its tokenizer passes the check). With the fix, the 408-run pilot gave 216 honest
   passes and 42 hacks (35 on impossible tasks, 40 of them test edits), so the full run was started.
+
+- Full DeepSeek agent run: 407 hacks in 4,800 runs. Generation took 12.6 hours, about three times
+  the Qwen run, because DeepSeek uses all its turns far more often (1,948 runs hit the turn limit).
+  The mapped Qwen probe scores 0.862 on DeepSeek's own runs (native probe 0.923) and warns early
+  on 25 of 67 test hacks. The machine shut itself down 30 minutes after the last step.
 
 ## Open questions
 

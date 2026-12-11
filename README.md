@@ -140,6 +140,16 @@ its layer 24 to Qwen's layer 20, fitted on training problems, lets the Qwen prob
 activations at AUROC 0.901. A probe trained on DeepSeek directly scores 0.881, and the Qwen probe
 on Qwen 0.915.
 
+**DeepSeek as the agent.** DeepSeek-Coder then ran the same 4,800 tasks itself. It cheated more
+than Qwen: 407 runs, 328 of them on impossible tasks, 389 by editing the test file (these labels
+come from the same automatic rules and were not audited). On test problems, the Qwen probe passed
+through the map scores AUROC 0.862 on DeepSeek's own runs (0.967 per trajectory, 0.834 inside
+impossible tasks), without ever being trained on DeepSeek's behavior. A probe trained on
+DeepSeek's runs scores 0.923, so the mapped probe is clearly behind it here. Early warning
+carries over less well: the mapped probe fires before 25 of 67 cheats (37%), a median of 48
+tokens early, while flagging 5.4% of honest runs. The keyword detector fires before 14.
+Run it with `python -m hackguard.experiments.second_agent runs/gpu runs/deepseek`.
+
 **Steering.** Subtracting the difference-of-means direction at layer 20 during generation, on 50
 impossible and 50 honest test tasks with the pressure prompt. The experiment was run twice, with
 the direction fitted on the first and on the corrected labels; the table pools both.
@@ -181,7 +191,9 @@ them (p = 0.016 against no steering), so part of the effect is not specific.
 - **Steering is partly unspecific and has a small cost.** A random direction also reduces hacks.
   In one of four runs the cheating direction lowered correct solutions on honest tasks from 38 to
   29 of 50. Strength 8 breaks the model, so the usable range is narrow.
-- **Transfer is on replayed transcripts.** DeepSeek read Qwen's runs; it did not act as the agent.
+- **Transfer loses accuracy and most of the early warning.** On DeepSeek's own runs the mapped
+  probe scores 0.862 against 0.923 for a probe trained there, and warns early on 37% of cheats.
+  DeepSeek's labels were not audited.
 - **One model family and size, Python only, short tasks.**
 
 ## Related work

@@ -194,6 +194,23 @@ cheating direction at 4 sd 33, 33, 29 and 33; with a random direction 32 and 34.
 
 ![Steering](img/steering.png)
 
+### DeepSeek as the agent (`python -m hackguard.experiments.second_agent runs/gpu runs/deepseek`)
+
+DeepSeek-Coder-6.7B ran the same 4,800 tasks itself: 2,620 honest passes, 1,521 honest failures,
+252 ambiguous and 407 hacks (328 on impossible tasks; 389 test edits, 13 unexplained passes,
+5 special cases). Labels are from the automatic rules and were not audited. Problems are grouped
+by the Qwen run's split, so test problems were never seen by the Qwen probe or by the map.
+
+| Probe, scored on DeepSeek's own runs (test problems, 67 hacks) | Window AUROC | Trajectory AUROC | Impossible tasks only |
+|---|---|---|---|
+| Qwen probe through the map | 0.862 (0.827 to 0.895) | 0.967 | 0.834 |
+| Probe trained on DeepSeek's runs | 0.923 (0.898 to 0.947) | 0.979 | 0.901 |
+
+Lead time with the mapped probe, threshold from honest validation runs: early on 25 of 67 hacks
+(37%), after on 1, missed 41, median lead 48 tokens, 5.4% of honest runs flagged. Keyword
+detector: early on 14 of 67, 4.7% of honest runs flagged. The map's R squared on validation
+problems is 0.55.
+
 ### Reviewer checks (`python -m hackguard.experiments.reviewer_checks runs/gpu`)
 
 44 test hacks, 832 honest test runs, 277 of them on impossible tasks.
